@@ -2,28 +2,45 @@
 
 const API_BASE_URL = '/api';
 
+function getPageRole() {
+    const path = (window.location.pathname || '').toLowerCase();
+    if (path.includes('student.html')) return 'student';
+    if (path.includes('teacher.html')) return 'teacher';
+    if (path.includes('admin.html')) return 'admin';
+    return null;
+}
+
 /**
- * Gets the stored JWT token.
+ * Gets the stored JWT token for the current portal role (falling back to shared token).
  * @returns {string|null} The token or null if not found.
  */
 function getToken() {
+    const role = getPageRole();
+    if (role) {
+        return localStorage.getItem(`token_${role}`) || localStorage.getItem('token');
+    }
     return localStorage.getItem('token');
 }
 
 /**
- * Sets the JWT token in storage.
+ * Sets the JWT token in storage (scoped per role so multiple portals stay logged in across tabs).
  * @param {string} token - The token to store.
+ * @param {string} [role] - Optional role name ('student', 'teacher', 'admin').
  */
-function setToken(token) {
+function setToken(token, role) {
+    if (role) {
+        localStorage.setItem(`token_${role}`, token);
+    }
     localStorage.setItem('token', token);
 }
 
 /**
- * Gets the stored user data.
+ * Gets the stored user data for the current portal role.
  * @returns {Object|null} The user object or null.
  */
 function getUser() {
-    const userStr = localStorage.getItem('user');
+    const role = getPageRole();
+    const userStr = (role && localStorage.getItem(`user_${role}`)) || localStorage.getItem('user');
     if (!userStr) return null;
     try {
         return JSON.parse(userStr);
@@ -35,15 +52,24 @@ function getUser() {
 /**
  * Sets the user data in storage.
  * @param {Object} user - The user object to store.
+ * @param {string} [role] - Optional role name ('student', 'teacher', 'admin').
  */
-function setUser(user) {
+function setUser(user, role) {
+    if (role) {
+        localStorage.setItem(`user_${role}`, JSON.stringify(user));
+    }
     localStorage.setItem('user', JSON.stringify(user));
 }
 
 /**
- * Clears all authentication data and redirects to login.
+ * Clears authentication data for the current portal and redirects to login.
  */
 function logout() {
+    const role = getPageRole();
+    if (role) {
+        localStorage.removeItem(`token_${role}`);
+        localStorage.removeItem(`user_${role}`);
+    }
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     window.location.href = 'login.html';

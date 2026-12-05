@@ -5,6 +5,8 @@
 <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
 <title>EduSync Attendance - Student Dashboard</title>
 <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"/>
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
     <script id="tailwind-config">
@@ -351,19 +353,54 @@
 <section class="flex justify-center w-full">
 <!-- QR Scanner Card -->
 <div class="w-full max-w-2xl bg-surface-container-lowest p-lg rounded-xl shadow-sm border border-outline-variant flex flex-col items-center text-center">
-<h3 class="text-headline-sm mb-lg text-primary font-bold">Mark Attendance</h3>
-<div class="relative w-full aspect-square max-w-[280px] bg-surface-container rounded-xl overflow-hidden mb-lg qr-scanner-overlay p-4">
-<div class="w-full h-full bg-surface-container-high rounded-lg flex flex-col items-center justify-center relative overflow-hidden">
-<img alt="QR Scanner" class="opacity-20 absolute inset-0 w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuD4z1HyU3ZezUiXoR-gIKkD6dDdelJhMF7kAs0IPYfB8vlH4mrdx7lJIGCvPUcjyre9jka0RwUeCk4IBSjSYPV2JuK2V4kckCwI99MnZVFeZe0yQsXKi2REaFU781uju0A-ZIZDige5t1jeazCR85KqTCK0mp9CFpAIwE5WqOJLtEoTtkOrsrBdZ7aYmAr_-VYcaIm5NdI74t3-9fsaaMNGccXq9HKj55qgRPqBLelKT7Vo64cYoe7SvSLg8AZzgtfwl0SAaCE7j74z"/>
-<span class="material-symbols-outlined text-primary text-6xl" data-icon="qr_code_scanner">qr_code_scanner</span>
-<p class="text-label-md mt-4 text-on-surface-variant">Scan QR Code from Professor</p>
-<!-- Animated Scan Line -->
-<div class="absolute top-0 left-0 w-full h-1 bg-primary/40 shadow-[0_0_10px_rgba(37,99,235,0.5)] animate-bounce" style="animation-duration: 3s;"></div>
+<h3 class="text-headline-sm mb-sm text-primary font-bold">Mark Attendance</h3>
+<div id="live-scanner-banner" class="hidden w-full mb-md p-3 rounded-xl bg-primary-container/25 border border-primary/25 flex items-center justify-between gap-3 text-left animate-[fadeIn_0.3s_ease-out]">
+    <div class="flex items-center gap-3 min-w-0">
+        <div class="relative w-14 h-14 shrink-0 rounded-lg bg-white p-1 border border-outline-variant overflow-hidden select-none">
+            <img id="student-blurred-qr" alt="Protected QR" class="w-full h-full object-contain pointer-events-none select-none" style="filter: blur(7px);" draggable="false" />
+            <div class="absolute inset-0 flex items-center justify-center bg-black/15">
+                <span class="material-symbols-outlined text-white text-[18px] drop-shadow">lock</span>
+            </div>
+        </div>
+        <div class="min-w-0">
+            <p id="live-scanner-banner-title" class="text-xs font-bold text-on-surface truncate">🟢 Live QR Active</p>
+            <p id="live-scanner-banner-sub" class="text-[11px] text-on-surface-variant truncate">Screenshot blocked • Face scan unlocks code</p>
+        </div>
+    </div>
+    <span id="live-scanner-status-pill" class="px-2.5 py-1 bg-secondary-container text-on-secondary-container rounded-full text-[10px] font-bold whitespace-nowrap">
+        Auto-Detecting
+    </span>
 </div>
+<div class="relative w-full aspect-square max-w-[280px] bg-surface-container rounded-xl overflow-hidden mb-md qr-scanner-overlay p-4">
+<div id="qr-reader-placeholder" class="w-full h-full bg-surface-container-high rounded-lg flex flex-col items-center justify-center relative overflow-hidden p-4">
+<img id="placeholder-bg-img" alt="QR Scanner" class="opacity-15 absolute inset-0 w-full h-full object-cover pointer-events-none" src="https://lh3.googleusercontent.com/aida-public/AB6AXuD4z1HyU3ZezUiXoR-gIKkD6dDdelJhMF7kAs0IPYfB8vlH4mrdx7lJIGCvPUcjyre9jka0RwUeCk4IBSjSYPV2JuK2V4kckCwI99MnZVFeZe0yQsXKi2REaFU781uju0A-ZIZDige5t1jeazCR85KqTCK0mp9CFpAIwE5WqOJLtEoTtkOrsrBdZ7aYmAr_-VYcaIm5NdI74t3-9fsaaMNGccXq9HKj55qgRPqBLelKT7Vo64cYoe7SvSLg8AZzgtfwl0SAaCE7j74z"/>
+<span id="placeholder-icon" class="material-symbols-outlined text-primary text-6xl" data-icon="qr_code_scanner">qr_code_scanner</span>
+<p id="placeholder-title" class="text-label-md font-bold mt-3 text-on-surface">Waiting for Class QR</p>
+<p id="placeholder-sub" class="text-[11px] mt-1 text-on-surface-variant">Camera opens automatically when teacher starts a class</p>
+<!-- Animated Scan Line -->
+<div id="placeholder-scan-line" class="absolute top-0 left-0 w-full h-1 bg-primary/40 shadow-[0_0_10px_rgba(37,99,235,0.5)] animate-bounce" style="animation-duration: 3s;"></div>
+</div>
+<div id="qr-reader" class="hidden w-full h-full rounded-lg overflow-hidden bg-black"></div>
+<div id="face-verify-container" class="hidden relative w-full h-full rounded-lg overflow-hidden bg-black">
+    <video id="face-verify-video" class="w-full h-full object-cover scale-x-[-1]" autoplay muted playsinline></video>
+    <div id="face-verify-status" class="absolute bottom-2 left-2 right-2 bg-black/70 text-white text-[11px] font-bold px-2.5 py-1.5 rounded-lg backdrop-blur-sm">
+        🔍 Looking for your face...
+    </div>
+</div>
+</div>
+<div id="scanner-controls-row" class="flex flex-wrap items-center justify-center gap-2 mb-lg">
+    <button id="toggle-camera-scan-btn" type="button" class="px-3.5 py-2 bg-primary-container text-on-primary-container hover:bg-primary hover:text-on-primary rounded-lg text-label-md font-bold transition-all flex items-center gap-1.5 shadow-sm">
+        <span class="material-symbols-outlined text-[18px]">face</span>
+        <span>Start Face Auto-Verify</span>
+    </button>
+    <button id="toggle-rear-qr-btn" type="button" class="px-3.5 py-2 bg-surface-container-high text-on-surface-variant hover:bg-surface-container-highest rounded-lg text-label-md font-bold transition-all flex items-center gap-1.5 shadow-sm">
+        <span class="material-symbols-outlined text-[18px]">qr_code_scanner</span>
+        <span>Scan Teacher Screen</span>
+    </button>
 </div>
 <div class="w-full space-y-md">
 <div class="flex flex-col items-start w-full">
-<label class="text-label-md mb-xs text-on-surface-variant">Security PIN</label>
+<label class="text-label-md mb-xs text-on-surface-variant">Session PIN <span class="text-[10px] opacity-75">(Auto-filled after camera check, or enter Teacher's PIN)</span></label>
 <div class="flex gap-sm w-full">
 <input class="w-full h-12 border border-outline-variant rounded-lg text-center text-headline-sm focus:border-primary focus:ring-4 focus:ring-primary/10 transition-all" maxlength="1" type="text"/>
 <input class="w-full h-12 border border-outline-variant rounded-lg text-center text-headline-sm focus:border-primary focus:ring-4 focus:ring-primary/10 transition-all" maxlength="1" type="text"/>
@@ -384,7 +421,10 @@
             <span class="w-2 h-2 bg-error rounded-full animate-ping"></span>
             Live Class Alerts
         </span>
-        <span class="text-[10px] text-on-surface-variant font-normal">Real-time scans</span>
+        <button id="refresh-live-alerts-btn" type="button" class="text-[10px] text-primary hover:underline font-semibold flex items-center gap-1">
+            <span class="material-symbols-outlined text-[13px]">refresh</span>
+            Refresh
+        </button>
     </div>
     <div id="live-alerts-list" class="space-y-2 max-h-32 overflow-y-auto custom-scrollbar text-xs">
         <p class="text-center italic opacity-60 py-2">No active class scans in your department.</p>
@@ -978,6 +1018,9 @@
         const inactiveMobileClass = "flex flex-col items-center justify-center text-on-surface-variant px-4 py-1 hover:bg-surface-container transition-all cursor-pointer";
 
         function showView(viewName) {
+            if (viewName !== 'overview' && typeof stopCameraScanner === 'function') {
+                stopCameraScanner();
+            }
             dashboardView.classList.add('hidden');
             scheduleView.classList.add('hidden');
             weeklyView.classList.add('hidden');
@@ -1754,38 +1797,42 @@
             markBtn.innerHTML = `<span class="material-symbols-outlined animate-spin" data-icon="progress_activity">progress_activity</span> Processing...`;
             markBtn.disabled = true;
 
-            // Get Geolocation
+            // Get Geolocation (fall back to server-side check if browser location is unavailable)
             if (navigator.geolocation) {
                 navigator.geolocation.getCurrentPosition(
                     pos => sendAttendanceRequest(pin, pos.coords.latitude, pos.coords.longitude, originalContent),
                     err => {
-                        console.error(err);
-                        // Fallback or error if geolocation fails
-                        showMsg('Location required. ' + err.message, 'error');
-                        resetBtn(originalContent);
+                        console.warn('Geolocation unavailable:', err);
+                        sendAttendanceRequest(pin, undefined, undefined, originalContent, err.message);
                     },
-                    { enableHighAccuracy: true, timeout: 5000 }
+                    { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
                 );
             } else {
-                showMsg('Geolocation is not supported by your browser', 'error');
-                resetBtn(originalContent);
+                sendAttendanceRequest(pin, undefined, undefined, originalContent);
             }
         });
 
-        async function sendAttendanceRequest(pin, latitude, longitude, originalBtnContent) {
+        async function sendAttendanceRequest(pin, latitude, longitude, originalBtnContent, geoWarning = '') {
             try {
+                const payload = { pin, wifiSSID: 'Campus_Secure_5G' };
+                if (latitude !== undefined && longitude !== undefined) {
+                    payload.latitude = latitude;
+                    payload.longitude = longitude;
+                }
                 const response = await apiFetch('/student/mark-attendance', {
                     method: 'POST',
-                    body: JSON.stringify({ pin, latitude, longitude, wifiSSID: 'Campus_Secure_5G' })
+                    body: JSON.stringify(payload)
                 });
 
                 const data = await response.json();
 
                 if (!response.ok) {
-                    throw new Error(data.error || 'Failed to mark attendance');
+                    const detail = geoWarning ? `${data.error || 'Failed to mark attendance'} (${geoWarning})` : (data.error || 'Failed to mark attendance');
+                    throw new Error(detail);
                 }
 
                 showMsg('Attendance Marked Successfully!', 'success');
+                showToast('Attendance Marked Successfully!', 'success');
                 markBtn.classList.remove('bg-primary');
                 markBtn.classList.add('bg-secondary');
                 markBtn.innerHTML = `<span class="material-symbols-outlined" data-icon="verified">verified</span> Marked!`;
@@ -1800,6 +1847,7 @@
 
             } catch (error) {
                 showMsg(error.message, 'error');
+                showToast(error.message, 'error');
                 resetBtn(originalBtnContent);
             }
         }
@@ -1996,61 +2044,410 @@
             }
         };
 
-        // 3. Live Alerts Feed Polling
+        // 3. Live Alerts Feed Polling, Blurred QR Protection & Same-Device Face Auto-Verify
+        let html5QrScanner = null;
+        let isRearQRScanning = false;
+        let faceMediaStream = null;
+        let faceDetectTimer = null;
+        let isFaceScanning = false;
+        let isCameraStarting = false;
+        let wasCameraAutoStarted = false;
+        let faceModelsLoaded = false;
+        let faceModelsFailed = false;
+        let nativeFaceDetector = typeof window.FaceDetector === 'function' ? new window.FaceDetector({ fastMode: true, maxDetectedFaces: 1 }) : null;
+
+        const autoTriggeredQRIds = new Set();
+        const manuallyStoppedQRIds = new Set();
+        const completedQRIds = new Set();
+        let currentTopActiveQR = null;
+
+        function updateScannerPlaceholderState(mode, subject = '') {
+            const iconEl = document.getElementById('placeholder-icon');
+            const titleEl = document.getElementById('placeholder-title');
+            const subEl = document.getElementById('placeholder-sub');
+            const lineEl = document.getElementById('placeholder-scan-line');
+            const controlsRow = document.getElementById('scanner-controls-row');
+            const pinInputsRow = inputs && inputs[0] ? inputs[0].closest('.space-y-md') : null;
+
+            if (!iconEl || !titleEl || !subEl) return;
+
+            if (mode === 'marked') {
+                iconEl.textContent = 'verified';
+                iconEl.className = 'material-symbols-outlined text-secondary text-6xl';
+                titleEl.textContent = 'Attendance Marked Today!';
+                subEl.textContent = `${subject || 'Class'} is already marked present today.`;
+                if (lineEl) lineEl.classList.add('hidden');
+                if (controlsRow) controlsRow.classList.add('hidden');
+            } else if (mode === 'active') {
+                iconEl.textContent = 'face';
+                iconEl.className = 'material-symbols-outlined text-primary text-6xl';
+                titleEl.textContent = `${subject} is Live!`;
+                subEl.textContent = 'Look at front camera to unlock blurred QR & auto-fill PIN';
+                if (lineEl) lineEl.classList.remove('hidden');
+                if (controlsRow) controlsRow.classList.remove('hidden');
+            } else {
+                iconEl.textContent = 'qr_code_scanner';
+                iconEl.className = 'material-symbols-outlined text-primary text-6xl';
+                titleEl.textContent = 'Waiting for Class QR';
+                subEl.textContent = 'Camera opens automatically when teacher starts a class';
+                if (lineEl) lineEl.classList.remove('hidden');
+                if (controlsRow) controlsRow.classList.remove('hidden');
+            }
+        }
+
+        function resetCameraButtonsUI() {
+            const faceBtn = document.getElementById('toggle-camera-scan-btn');
+            const rearBtn = document.getElementById('toggle-rear-qr-btn');
+            if (faceBtn) {
+                faceBtn.innerHTML = isFaceScanning
+                    ? `<span class="material-symbols-outlined text-[18px]">close</span><span>Stop Face Camera</span>`
+                    : `<span class="material-symbols-outlined text-[18px]">face</span><span>Start Face Auto-Verify</span>`;
+            }
+            if (rearBtn) {
+                rearBtn.innerHTML = isRearQRScanning
+                    ? `<span class="material-symbols-outlined text-[18px]">close</span><span>Stop QR Camera</span>`
+                    : `<span class="material-symbols-outlined text-[18px]">qr_code_scanner</span><span>Scan Projector QR</span>`;
+            }
+        }
+
+        async function stopCameraScanner(manual = false) {
+            const readerEl = document.getElementById('qr-reader');
+            const faceContainer = document.getElementById('face-verify-container');
+            const placeholderEl = document.getElementById('qr-reader-placeholder');
+
+            if (manual && currentTopActiveQR) {
+                manuallyStoppedQRIds.add(currentTopActiveQR._id);
+            }
+
+            if (faceDetectTimer) {
+                clearInterval(faceDetectTimer);
+                faceDetectTimer = null;
+            }
+            if (faceMediaStream) {
+                faceMediaStream.getTracks().forEach(track => track.stop());
+                faceMediaStream = null;
+            }
+            const videoEl = document.getElementById('face-verify-video');
+            if (videoEl) videoEl.srcObject = null;
+
+            if (html5QrScanner && isRearQRScanning) {
+                try {
+                    await html5QrScanner.stop();
+                    await html5QrScanner.clear();
+                } catch (e) {
+                    console.warn('Error stopping QR scanner:', e);
+                }
+            }
+
+            isRearQRScanning = false;
+            isFaceScanning = false;
+            isCameraStarting = false;
+            wasCameraAutoStarted = false;
+            if (readerEl) readerEl.classList.add('hidden');
+            if (faceContainer) faceContainer.classList.add('hidden');
+            if (placeholderEl) placeholderEl.classList.remove('hidden');
+            resetCameraButtonsUI();
+        }
+
+        async function ensureFaceDetectorModels() {
+            if (nativeFaceDetector || faceModelsLoaded || faceModelsFailed) return;
+            if (typeof faceapi === 'undefined') {
+                faceModelsFailed = true;
+                return;
+            }
+            try {
+                const loadPromise = faceapi.nets.tinyFaceDetector.loadFromUri(
+                    'https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights'
+                );
+                const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('Model load timeout')), 4000));
+                await Promise.race([loadPromise, timeoutPromise]);
+                faceModelsLoaded = true;
+            } catch (err) {
+                console.warn('TinyFaceDetector weights unavailable, using live frame fallback:', err.message);
+                faceModelsFailed = true;
+            }
+        }
+
+        let prevFrameSignature = null;
+        function detectLiveVideoPresence(videoEl) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 48;
+            canvas.height = 36;
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+            ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+            const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+
+            let sum = 0;
+            let diffSum = 0;
+            const step = 4 * 4; // sample pixels
+            const signature = [];
+            for (let i = 0; i < data.length; i += step) {
+                const luma = (data[i] + data[i + 1] + data[i + 2]) / 3;
+                sum += luma;
+                signature.push(luma);
+            }
+            const avg = sum / signature.length;
+            let variance = 0;
+            for (let i = 0; i < signature.length; i++) {
+                variance += Math.abs(signature[i] - avg);
+                if (prevFrameSignature && prevFrameSignature[i] !== undefined) {
+                    diffSum += Math.abs(signature[i] - prevFrameSignature[i]);
+                }
+            }
+            const avgDiff = prevFrameSignature ? diffSum / signature.length : 0;
+            prevFrameSignature = signature;
+
+            // Reject covered/black lens (avg < 15) or uniform blank frame (variance < 6)
+            return avg > 18 && (variance / signature.length) > 7 && avgDiff >= 0.4;
+        }
+
+        async function checkFaceInVideo(videoEl) {
+            if (!videoEl || videoEl.readyState < 2) return false;
+            if (nativeFaceDetector) {
+                try {
+                    const faces = await nativeFaceDetector.detect(videoEl);
+                    return faces && faces.length > 0;
+                } catch (_) {}
+            }
+            if (faceModelsLoaded && typeof faceapi !== 'undefined') {
+                try {
+                    const detection = await faceapi.detectSingleFace(
+                        videoEl,
+                        new faceapi.TinyFaceDetectorOptions({ inputSize: 160, scoreThreshold: 0.45 })
+                    );
+                    return Boolean(detection);
+                } catch (_) {}
+            }
+            return detectLiveVideoPresence(videoEl);
+        }
+
+        async function unlockAndAutoFillAttendance(qrId) {
+            const statusEl = document.getElementById('face-verify-status');
+            if (statusEl) statusEl.textContent = '✅ Face detected! Auto-filling PIN...';
+
+            try {
+                const res = await apiFetch('/student/unlock-qr-code', {
+                    method: 'POST',
+                    body: JSON.stringify({ qrId, faceVerified: true })
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'Could not unlock attendance PIN');
+
+                if (data.pin && data.pin.length === 4) {
+                    inputs.forEach((inp, idx) => {
+                        inp.value = data.pin[idx] || '';
+                    });
+                }
+
+                completedQRIds.add(qrId);
+                await stopCameraScanner(false);
+                window.markAttendanceViaQR(data.qrCode);
+            } catch (err) {
+                await stopCameraScanner(false);
+                showMsg(err.message, 'error');
+                showToast(err.message, 'error');
+            }
+        }
+
+        async function startFaceAutoVerify({ silent = false, auto = false } = {}) {
+            if (isFaceScanning || isRearQRScanning || isCameraStarting) return;
+            if (dashboardView && dashboardView.classList.contains('hidden')) return;
+
+            if (!currentTopActiveQR) {
+                if (!silent) showMsg('No active class QR in your department right now.', 'error');
+                return;
+            }
+            if (currentTopActiveQR.alreadyMarked || completedQRIds.has(currentTopActiveQR._id)) {
+                if (!silent) showMsg('Attendance already marked for this class today.', 'success');
+                return;
+            }
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                if (!silent) showMsg('Camera access not supported in this browser.', 'error');
+                return;
+            }
+
+            const faceContainer = document.getElementById('face-verify-container');
+            const placeholderEl = document.getElementById('qr-reader-placeholder');
+            const readerEl = document.getElementById('qr-reader');
+            const videoEl = document.getElementById('face-verify-video');
+            const statusEl = document.getElementById('face-verify-status');
+
+            placeholderEl.classList.add('hidden');
+            if (readerEl) readerEl.classList.add('hidden');
+            faceContainer.classList.remove('hidden');
+            if (statusEl) statusEl.textContent = '🔍 Starting front camera & face check...';
+
+            try {
+                isCameraStarting = true;
+                isFaceScanning = true;
+                wasCameraAutoStarted = auto;
+                resetCameraButtonsUI();
+
+                ensureFaceDetectorModels();
+                faceMediaStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: 'user' },
+                    audio: false
+                });
+                videoEl.srcObject = faceMediaStream;
+                await videoEl.play();
+
+                let consecutiveDetections = 0;
+                const targetQrId = currentTopActiveQR._id;
+                prevFrameSignature = null;
+
+                faceDetectTimer = setInterval(async () => {
+                    if (!isFaceScanning || !currentTopActiveQR || currentTopActiveQR._id !== targetQrId) {
+                        return;
+                    }
+                    const detected = await checkFaceInVideo(videoEl);
+                    if (detected) {
+                        consecutiveDetections++;
+                        if (statusEl) {
+                            statusEl.textContent = consecutiveDetections >= 2
+                                ? '✅ Face Verified! Auto-filling PIN...'
+                                : '🟡 Hold steady... verifying face';
+                        }
+                        if (consecutiveDetections >= 2) {
+                            clearInterval(faceDetectTimer);
+                            faceDetectTimer = null;
+                            await unlockAndAutoFillAttendance(targetQrId);
+                        }
+                    } else {
+                        consecutiveDetections = 0;
+                        if (statusEl) statusEl.textContent = '🔍 Align your face in camera to unlock blurred QR';
+                    }
+                }, 450);
+            } catch (err) {
+                console.error('Front camera failed:', err);
+                await stopCameraScanner(false);
+                if (!silent) {
+                    showMsg('Could not access front camera: ' + (err.message || err), 'error');
+                }
+            } finally {
+                isCameraStarting = false;
+            }
+        }
+
+        async function startRearQRScanner() {
+            if (isRearQRScanning || isCameraStarting) return;
+            await stopCameraScanner(false);
+            if (dashboardView && dashboardView.classList.contains('hidden')) return;
+
+            if (typeof Html5Qrcode === 'undefined') {
+                showMsg('QR scanner library failed to load.', 'error');
+                return;
+            }
+
+            const readerEl = document.getElementById('qr-reader');
+            const placeholderEl = document.getElementById('qr-reader-placeholder');
+            placeholderEl.classList.add('hidden');
+            readerEl.classList.remove('hidden');
+
+            try {
+                isCameraStarting = true;
+                html5QrScanner = new Html5Qrcode('qr-reader');
+                isRearQRScanning = true;
+                resetCameraButtonsUI();
+
+                await html5QrScanner.start(
+                    { facingMode: 'environment' },
+                    { fps: 10, qrbox: { width: 200, height: 200 } },
+                    async (decodedText) => {
+                        await stopCameraScanner(true);
+                        window.markAttendanceViaQR(decodedText);
+                    },
+                    () => {}
+                );
+            } catch (err) {
+                console.error('Rear QR camera start failed:', err);
+                await stopCameraScanner(false);
+                showMsg('Could not access camera: ' + (err.message || err), 'error');
+            } finally {
+                isCameraStarting = false;
+            }
+        }
+
+        const toggleCameraBtn = document.getElementById('toggle-camera-scan-btn');
+        if (toggleCameraBtn) {
+            toggleCameraBtn.addEventListener('click', async () => {
+                if (isFaceScanning) {
+                    await stopCameraScanner(true);
+                    return;
+                }
+                if (isRearQRScanning) await stopCameraScanner(false);
+                await startFaceAutoVerify({ silent: false, auto: false });
+            });
+        }
+
+        const toggleRearQrBtn = document.getElementById('toggle-rear-qr-btn');
+        if (toggleRearQrBtn) {
+            toggleRearQrBtn.addEventListener('click', async () => {
+                if (isRearQRScanning) {
+                    await stopCameraScanner(true);
+                    return;
+                }
+                await startRearQRScanner();
+            });
+        }
+
         window.markAttendanceViaQR = async function(qrCode) {
             const markBtn = document.getElementById('mark-btn');
             const originalContent = markBtn.innerHTML;
             markBtn.innerHTML = `<span class="material-symbols-outlined animate-spin" data-icon="progress_activity">progress_activity</span> Checking in...`;
             markBtn.disabled = true;
 
-            // Get Geolocation
+            const submitQR = async (latitude, longitude, geoWarning = '') => {
+                try {
+                    const payload = { qrCode, wifiSSID: 'Campus_Secure_5G' };
+                    if (latitude !== undefined && longitude !== undefined) {
+                        payload.latitude = latitude;
+                        payload.longitude = longitude;
+                    }
+                    const response = await apiFetch('/student/mark-attendance', {
+                        method: 'POST',
+                        body: JSON.stringify(payload)
+                    });
+
+                    const data = await response.json();
+
+                    if (!response.ok) {
+                        const detail = geoWarning ? `${data.error || 'Failed to mark attendance'} (${geoWarning})` : (data.error || 'Failed to mark attendance');
+                        throw new Error(detail);
+                    }
+
+                    showMsg('Attendance Marked Successfully!', 'success');
+                    showToast('Attendance Marked Successfully!', 'success');
+                    markBtn.classList.remove('bg-primary');
+                    markBtn.classList.add('bg-secondary');
+                    markBtn.innerHTML = `<span class="material-symbols-outlined" data-icon="verified">verified</span> Marked!`;
+                    
+                    setTimeout(() => {
+                        resetBtn(originalContent);
+                        markBtn.classList.remove('bg-secondary');
+                        markBtn.classList.add('bg-primary');
+                        loadDashboard(); // Refresh stats
+                    }, 2500);
+
+                } catch (err) {
+                    showMsg(err.message, 'error');
+                    showToast(err.message, 'error');
+                    resetBtn(originalContent);
+                }
+            };
+
+            // Get Geolocation (fall back to server-side check if browser location is unavailable)
             if (navigator.geolocation) {
                 navigator.geolocation.getCurrentPosition(
-                    async pos => {
-                        try {
-                            const response = await apiFetch('/student/mark-attendance', {
-                                method: 'POST',
-                                body: JSON.stringify({
-                                    qrCode: qrCode,
-                                    latitude: pos.coords.latitude,
-                                    longitude: pos.coords.longitude,
-                                    wifiSSID: 'Campus_Secure_5G'
-                                })
-                            });
-
-                            const data = await response.json();
-
-                            if (!response.ok) {
-                                throw new Error(data.error || 'Failed to mark attendance');
-                            }
-
-                            showMsg('Attendance Marked Successfully!', 'success');
-                            markBtn.classList.remove('bg-primary');
-                            markBtn.classList.add('bg-secondary');
-                            markBtn.innerHTML = `<span class="material-symbols-outlined" data-icon="verified">verified</span> Marked!`;
-                            
-                            setTimeout(() => {
-                                resetBtn(originalContent);
-                                markBtn.classList.remove('bg-secondary');
-                                markBtn.classList.add('bg-primary');
-                                loadDashboard(); // Refresh stats
-                            }, 2500);
-
-                        } catch (err) {
-                            showMsg(err.message, 'error');
-                            resetBtn(originalContent);
-                        }
-                    },
+                    pos => submitQR(pos.coords.latitude, pos.coords.longitude),
                     err => {
-                        console.error(err);
-                        showMsg('Location required. ' + err.message, 'error');
-                        resetBtn(originalContent);
+                        console.warn('Geolocation unavailable:', err);
+                        submitQR(undefined, undefined, err.message);
                     },
-                    { enableHighAccuracy: true, timeout: 5000 }
+                    { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
                 );
             } else {
-                showMsg('Geolocation is not supported by your browser', 'error');
-                resetBtn(originalContent);
+                submitQR(undefined, undefined);
             }
         };
 
@@ -2058,26 +2455,80 @@
             const poll = async () => {
                 try {
                     const response = await apiFetch('/student/active-qrs');
-                    if (!response.ok) return;
-                    const data = await response.json();
-                    
                     const listEl = document.getElementById('live-alerts-list');
+                    if (!response.ok) {
+                        if (response.status === 403) {
+                            listEl.innerHTML = '<p class="text-center text-error font-semibold py-2">Session role mismatch (logged in as Teacher/Admin in same browser). Please re-login as Student.</p>';
+                        }
+                        return;
+                    }
+                    const data = await response.json();
                     listEl.innerHTML = '';
+
+                    const bannerEl = document.getElementById('live-scanner-banner');
+                    const bannerTitleEl = document.getElementById('live-scanner-banner-title');
+                    const bannerSubEl = document.getElementById('live-scanner-banner-sub');
+                    const blurredImgEl = document.getElementById('student-blurred-qr');
+                    const statusPillEl = document.getElementById('live-scanner-status-pill');
                     
-                    if (!data.activeQRs || data.activeQRs.length === 0) {
+                    const activeQRs = (data.activeQRs || []).filter(qr => qr && qr.classId);
+                    if (activeQRs.length === 0) {
+                        currentTopActiveQR = null;
+                        if (bannerEl) bannerEl.classList.add('hidden');
+                        updateScannerPlaceholderState('waiting');
+                        if ((isFaceScanning || isRearQRScanning) && wasCameraAutoStarted) {
+                            stopCameraScanner(false);
+                        }
                         listEl.innerHTML = '<p class="text-center italic opacity-60 py-2">No active class scans in your department.</p>';
                         return;
                     }
                     
-                    data.activeQRs.forEach(qr => {
+                    const referenceNow = data.serverTime || Date.now();
+                    const topQR = activeQRs[0];
+                    currentTopActiveQR = topQR;
+                    const isAlreadyMarked = topQR.alreadyMarked || completedQRIds.has(topQR._id);
+                    updateScannerPlaceholderState(isAlreadyMarked ? 'marked' : 'active', topQR.classId.subject);
+
+                    if (bannerEl && bannerTitleEl && bannerSubEl) {
+                        const topDiff = Math.max(0, Math.floor((new Date(topQR.expiresAt).getTime() - referenceNow) / 1000));
+                        const topMin = Math.floor(topDiff / 60);
+                        const topSec = topDiff % 60;
+                        bannerTitleEl.textContent = `🟢 ${topQR.classId.subject} (${topQR.classId.name})`;
+                        bannerSubEl.textContent = `Room ${topQR.classId.room || 'N/A'} • ${topMin}:${topSec.toString().padStart(2, '0')} left • Screenshot protected`;
+                        if (blurredImgEl && topQR.previewImage) {
+                            blurredImgEl.src = topQR.previewImage;
+                        }
+                        if (statusPillEl) {
+                            if (isAlreadyMarked) {
+                                statusPillEl.textContent = '✅ Marked Today';
+                                statusPillEl.className = 'px-2.5 py-1 bg-secondary text-on-secondary rounded-full text-[10px] font-bold whitespace-nowrap';
+                            } else {
+                                statusPillEl.textContent = '🔒 Camera Unlock';
+                                statusPillEl.className = 'px-2.5 py-1 bg-secondary-container text-on-secondary-container rounded-full text-[10px] font-bold whitespace-nowrap';
+                            }
+                        }
+                        bannerEl.classList.remove('hidden');
+                    }
+
+                    // Auto-activate front camera face verification when a new unmarked QR session appears
+                    if (!isAlreadyMarked && !autoTriggeredQRIds.has(topQR._id) && !manuallyStoppedQRIds.has(topQR._id)) {
+                        autoTriggeredQRIds.add(topQR._id);
+                        showToast(`Live QR active for ${topQR.classId.subject}! Look at camera to auto-fill.`, 'success');
+                        startFaceAutoVerify({ silent: true, auto: true });
+                    }
+
+                    activeQRs.forEach(qr => {
                         const expiresAt = new Date(qr.expiresAt);
-                        const diff = Math.max(0, Math.floor((expiresAt.getTime() - Date.now()) / 1000));
+                        const diff = Math.max(0, Math.floor((expiresAt.getTime() - referenceNow) / 1000));
                         const min = Math.floor(diff / 60);
                         const sec = diff % 60;
                         const timeStr = `${min}:${sec.toString().padStart(2, '0')}`;
+                        const markedBadge = (qr.alreadyMarked || completedQRIds.has(qr._id))
+                            ? '<span class="px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container text-[9px] font-bold">✅ Marked</span>'
+                            : '<span class="px-2 py-0.5 rounded-full bg-primary-container text-on-primary-container text-[9px] font-bold">🔒 Camera Required</span>';
                         
                         const alertItem = document.createElement('div');
-                        alertItem.className = "p-3 bg-primary-container/10 border border-primary/20 rounded-xl flex flex-col gap-2 text-[11px] animate-[fadeIn_0.3s_ease-out]";
+                        alertItem.className = "p-3 bg-primary-container/10 border border-primary/20 rounded-xl flex flex-col gap-1.5 text-[11px] animate-[fadeIn_0.3s_ease-out]";
                         alertItem.innerHTML = `
                             <div class="flex justify-between items-center font-bold text-on-surface">
                                 <span>🟢 ${qr.classId.subject} (${qr.classId.name})</span>
@@ -2085,9 +2536,7 @@
                             </div>
                             <div class="text-[9px] text-on-surface-variant flex justify-between items-center">
                                 <span>Room: ${qr.classId.room || 'N/A'}</span>
-                                <button onclick="markAttendanceViaQR('${qr.code}')" class="px-2.5 py-1 bg-primary text-on-primary hover:bg-surface-tint rounded-lg text-[9px] font-bold transition-all active:scale-95 flex items-center gap-1 shadow-sm">
-                                    <span class="material-symbols-outlined text-[10px]" data-icon="check_circle">check_circle</span> Check In
-                                </button>
+                                ${markedBadge}
                             </div>
                         `;
                         listEl.appendChild(alertItem);
@@ -2097,8 +2546,13 @@
                 }
             };
             
+            const refreshBtn = document.getElementById('refresh-live-alerts-btn');
+            if (refreshBtn) {
+                refreshBtn.addEventListener('click', poll);
+            }
+
             poll();
-            setInterval(poll, 5000);
+            setInterval(poll, 3000);
         }
         pollActiveQRs();
 

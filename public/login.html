@@ -418,7 +418,7 @@
 <input class="w-4 h-4 rounded border-outline-variant text-primary focus:ring-primary cursor-pointer" type="checkbox"/>
 <span class="text-label-md font-label-md text-on-surface-variant group-hover:text-on-surface transition-colors">Remember me</span>
 </label>
-<a class="text-label-md font-label-md text-primary hover:underline font-semibold" href="#">Forgot Password?</a>
+<a id="forgot-password-link" class="text-label-md font-label-md text-primary hover:underline font-semibold" href="#">Forgot Password?</a>
 </div>
 <!-- Error Message -->
 <div id="error-msg" class="hidden text-error text-label-md font-label-md bg-error-container p-2 rounded-lg text-center"></div>
@@ -430,7 +430,7 @@
 </form>
 <!-- Footer Branding -->
 <div class="mt-xl pt-lg border-t border-outline-variant text-center">
-<p class="text-label-md font-label-md text-on-surface-variant">Need an account? <a class="text-primary hover:underline font-semibold" href="#">Contact Registrar</a></p>
+<p class="text-label-md font-label-md text-on-surface-variant">Need an account? <a id="open-request-modal-link" class="text-primary hover:underline font-semibold" href="#">Request Access from Admin</a></p>
 </div>
 </div>
 <!-- Aesthetic Card Decoration -->
@@ -472,6 +472,78 @@
 <footer class="w-full py-md text-center bg-surface-container-lowest border-t border-outline-variant">
 <p class="text-label-md font-label-md text-on-surface-variant">© 2024 EduSync Institutional Solutions. All Rights Reserved.</p>
 </footer>
+
+<!-- Request Account from Admin Modal -->
+<div id="request-modal" class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="w-full max-w-md bg-white rounded-2xl border border-outline-variant shadow-xl p-6 space-y-4">
+    <div class="flex items-center justify-between">
+      <h3 class="text-lg font-bold text-primary">Request Account from Admin</h3>
+      <button id="close-request-modal" type="button" class="text-on-surface-variant hover:text-on-surface">
+        <span class="material-symbols-outlined">close</span>
+      </button>
+    </div>
+    <p class="text-xs text-on-surface-variant">Submit your details to the Admin. Once approved, you can log in with this email and password.</p>
+    <form id="request-account-form" class="space-y-3">
+      <input id="req-name" type="text" required placeholder="Full Name" class="w-full h-10 px-3 bg-surface-container-low border border-outline-variant rounded-lg text-sm" />
+      <input id="req-email" type="email" required placeholder="Real Email (e.g. yourname@gmail.com)" class="w-full h-10 px-3 bg-surface-container-low border border-outline-variant rounded-lg text-sm" />
+      <div class="grid grid-cols-2 gap-2">
+        <select id="req-role" class="w-full h-10 px-3 bg-surface-container-low border border-outline-variant rounded-lg text-sm">
+          <option value="student">Student</option>
+          <option value="teacher">Teacher</option>
+        </select>
+        <input id="req-roll" type="text" placeholder="Roll No (Students)" class="w-full h-10 px-3 bg-surface-container-low border border-outline-variant rounded-lg text-sm" />
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <input id="req-dept" type="text" list="req-dept-suggestions" required placeholder="Department (e.g. AIML, Computer Science)" class="w-full h-10 px-3 bg-surface-container-low border border-outline-variant rounded-lg text-sm" />
+        <datalist id="req-dept-suggestions">
+          <option value="AIML"></option>
+          <option value="Artificial Intelligence"></option>
+          <option value="Computer Science"></option>
+          <option value="Information Technology"></option>
+          <option value="Electronics"></option>
+        </datalist>
+        <input id="req-phone" type="text" placeholder="Phone (Optional)" class="w-full h-10 px-3 bg-surface-container-low border border-outline-variant rounded-lg text-sm" />
+      </div>
+      <input id="req-password" type="password" required minlength="6" placeholder="Choose Password (min 6 chars)" class="w-full h-10 px-3 bg-surface-container-low border border-outline-variant rounded-lg text-sm" />
+      <textarea id="req-message" rows="2" placeholder="Optional note for Admin (e.g. Semester / Section)" class="w-full p-2.5 bg-surface-container-low border border-outline-variant rounded-lg text-sm"></textarea>
+      <div id="req-msg" class="hidden text-xs p-2.5 rounded-lg font-medium"></div>
+      <button id="submit-request-btn" type="submit" class="w-full h-10 bg-primary text-on-primary rounded-lg text-sm font-bold hover:opacity-90">
+        Send Request to Admin
+      </button>
+    </form>
+  </div>
+</div>
+
+<!-- Forgot Password (Gmail OTP) Modal -->
+<div id="forgot-modal" class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="w-full max-w-md bg-white rounded-2xl border border-outline-variant shadow-xl p-6 space-y-4">
+    <div class="flex items-center justify-between">
+      <h3 class="text-lg font-bold text-primary">Reset Password via Email OTP</h3>
+      <button id="close-forgot-modal" type="button" class="text-on-surface-variant hover:text-on-surface">
+        <span class="material-symbols-outlined">close</span>
+      </button>
+    </div>
+    <p class="text-xs text-on-surface-variant">Enter your registered email and role. We will send a 6-digit OTP to your Gmail.</p>
+    <div class="space-y-3">
+      <select id="forgot-role" class="w-full h-10 px-3 bg-surface-container-low border border-outline-variant rounded-lg text-sm">
+        <option value="student">Student</option>
+        <option value="teacher">Teacher</option>
+        <option value="admin">Administrator</option>
+      </select>
+      <input id="forgot-email" type="email" placeholder="yourname@gmail.com" class="w-full h-10 px-3 bg-surface-container-low border border-outline-variant rounded-lg text-sm" />
+      <div id="forgot-otp-section" class="hidden space-y-3">
+        <input id="forgot-otp" type="text" maxlength="6" placeholder="Enter 6-digit OTP" class="w-full h-10 px-3 bg-surface-container-low border border-outline-variant rounded-lg text-sm tracking-widest font-mono" />
+        <input id="forgot-new-password" type="password" placeholder="New password (min 6 chars)" class="w-full h-10 px-3 bg-surface-container-low border border-outline-variant rounded-lg text-sm" />
+      </div>
+      <div id="forgot-msg" class="hidden text-xs p-2.5 rounded-lg font-medium"></div>
+      <div class="flex gap-2">
+        <button id="send-otp-btn" type="button" class="flex-1 h-10 bg-primary text-on-primary rounded-lg text-sm font-bold hover:opacity-90">Send OTP</button>
+        <button id="reset-pass-btn" type="button" class="hidden flex-1 h-10 bg-secondary text-on-secondary rounded-lg text-sm font-bold hover:opacity-90">Verify & Reset</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script src="js/api.js"></script>
 <script>
         // Micro-interaction for role selection colors
@@ -529,8 +601,8 @@
                 }
 
                 // Success
-                setToken(data.token);
-                setUser(data.user);
+                setToken(data.token, data.role);
+                setUser(data.user, data.role);
 
                 // Trigger Success Checkmark Overlay Animation
                 const successOverlay = document.getElementById('success-overlay');
@@ -568,6 +640,122 @@
             passInput.setAttribute('type', type);
             const icon = togglePass.querySelector('span');
             icon.innerText = type === 'password' ? 'visibility' : 'visibility_off';
+        });
+
+        // Forgot Password Modal Logic
+        const forgotModal = document.getElementById('forgot-modal');
+        const forgotMsg = document.getElementById('forgot-msg');
+        function showForgotMsg(msg, isError) {
+            forgotMsg.textContent = msg;
+            forgotMsg.className = `text-xs p-2.5 rounded-lg font-medium ${isError ? 'bg-error-container text-error' : 'bg-secondary-container text-on-secondary-container'}`;
+            forgotMsg.classList.remove('hidden');
+        }
+        document.getElementById('forgot-password-link').addEventListener('click', (e) => {
+            e.preventDefault();
+            document.getElementById('forgot-role').value = roleSelect.value;
+            document.getElementById('forgot-email').value = document.getElementById('identifier').value || '';
+            forgotMsg.classList.add('hidden');
+            forgotModal.classList.remove('hidden');
+        });
+        document.getElementById('close-forgot-modal').addEventListener('click', () => {
+            forgotModal.classList.add('hidden');
+        });
+        document.getElementById('send-otp-btn').addEventListener('click', async () => {
+            const email = document.getElementById('forgot-email').value.trim();
+            const role = document.getElementById('forgot-role').value;
+            if (!email) return showForgotMsg('Please enter your email address.', true);
+            const btn = document.getElementById('send-otp-btn');
+            btn.disabled = true;
+            btn.textContent = 'Sending...';
+            try {
+                const res = await apiFetch('/auth/forgot-password', {
+                    method: 'POST',
+                    body: JSON.stringify({ email, role })
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'Failed to send OTP');
+                showForgotMsg(data.message, false);
+                document.getElementById('forgot-otp-section').classList.remove('hidden');
+                document.getElementById('reset-pass-btn').classList.remove('hidden');
+                btn.textContent = 'Resend OTP';
+            } catch (err) {
+                showForgotMsg(err.message, true);
+                btn.textContent = 'Send OTP';
+            } finally {
+                btn.disabled = false;
+            }
+        });
+        document.getElementById('reset-pass-btn').addEventListener('click', async () => {
+            const email = document.getElementById('forgot-email').value.trim();
+            const role = document.getElementById('forgot-role').value;
+            const otp = document.getElementById('forgot-otp').value.trim();
+            const newPassword = document.getElementById('forgot-new-password').value;
+            if (!otp || !newPassword) return showForgotMsg('Enter OTP and new password.', true);
+            const btn = document.getElementById('reset-pass-btn');
+            btn.disabled = true;
+            try {
+                const res = await apiFetch('/auth/reset-password', {
+                    method: 'POST',
+                    body: JSON.stringify({ email, role, otp, newPassword })
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'Reset failed');
+                showForgotMsg(data.message, false);
+                setTimeout(() => forgotModal.classList.add('hidden'), 1800);
+            } catch (err) {
+                showForgotMsg(err.message, true);
+            } finally {
+                btn.disabled = false;
+            }
+        });
+
+        // Request Account Modal Logic
+        const requestModal = document.getElementById('request-modal');
+        const reqMsg = document.getElementById('req-msg');
+        function showReqMsg(msg, isError) {
+            reqMsg.textContent = msg;
+            reqMsg.className = `text-xs p-2.5 rounded-lg font-medium ${isError ? 'bg-error-container text-error' : 'bg-secondary-container text-on-secondary-container'}`;
+            reqMsg.classList.remove('hidden');
+        }
+        document.getElementById('open-request-modal-link').addEventListener('click', (e) => {
+            e.preventDefault();
+            reqMsg.classList.add('hidden');
+            requestModal.classList.remove('hidden');
+        });
+        document.getElementById('close-request-modal').addEventListener('click', () => {
+            requestModal.classList.add('hidden');
+        });
+        document.getElementById('request-account-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('submit-request-btn');
+            const orig = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = 'Sending Request...';
+            try {
+                const res = await apiFetch('/auth/request-account', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        name: document.getElementById('req-name').value.trim(),
+                        email: document.getElementById('req-email').value.trim(),
+                        role: document.getElementById('req-role').value,
+                        rollNo: document.getElementById('req-roll').value.trim(),
+                        department: document.getElementById('req-dept').value.trim(),
+                        phone: document.getElementById('req-phone').value.trim(),
+                        password: document.getElementById('req-password').value,
+                        message: document.getElementById('req-message').value.trim()
+                    })
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'Failed to send request');
+                showReqMsg(data.message, false);
+                e.target.reset();
+                setTimeout(() => requestModal.classList.add('hidden'), 2200);
+            } catch (err) {
+                showReqMsg(err.message, true);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = orig;
+            }
         });
     </script>
 </body></html>

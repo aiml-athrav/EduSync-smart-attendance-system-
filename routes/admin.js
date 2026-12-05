@@ -10,6 +10,8 @@ const bcrypt = require('bcryptjs');
 const multer = require('multer');
 const csv = require('csv-parser');
 const stream = require('stream');
+const AccountRequest = require('../models/AccountRequest');
+const { sendWelcomeEmail, sendEmail, isEmailConfigured } = require('../services/emailService');
 
 const upload = multer({ storage: multer.memoryStorage() });
 
@@ -154,8 +156,10 @@ router.get('/settings', verifyToken, checkRole('admin'), async (req, res) => {
 router.post('/add-user', verifyToken, checkRole('admin'), async (req, res) => {
   try {
     const { name, email, rollNo, password, role, department, expYears, expMonths, expDays, phone } = req.body;
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const escapedEmail = cleanEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     
-    const userExists = await User.findOne({ email });
+    const userExists = await User.findOne({ email: { $regex: new RegExp(`^${escapedEmail}$`, 'i') } });
     if (userExists) {
       return res.status(400).json({ error: 'User already exists' });
     }
@@ -177,18 +181,124 @@ router.post('/add-user', verifyToken, checkRole('admin'), async (req, res) => {
     }
 
     const newUser = new User({
-      name,
-      email,
+      name: String(name).trim(),
+      email: cleanEmail,
       rollNo: role === 'student' ? rollNo : null,
       password: hashedPassword,
       role,
-      department,
+      department: String(department).trim(),
       experienceStartDate,
       phone: phone || ''
     });
 
     await newUser.save();
+
+    // Mark any pending request for this email as approved
+    await AccountRequest.updateMany(
+      { email: cleanEmail, status: 'Pending' },
+      { $set: { status: 'Approved', reviewedBy: req.user._id, reviewedAt: new Date() } }
+    );
+
+    // Non-blocking welcome email to newly created user
+    sendWelcomeEmail({ to: newUser.email, name: newUser.name, role: newUser.role, password })
+      .catch(err => console.error('Welcome email failed:', err.message));
+
     res.status(201).json({ user: newUser, message: 'User created' });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// List pending and recent account requests for Admin
+router.get('/account-requests', verifyToken, checkRole('admin'), async (req, res) => {
+  try {
+    const requests = await AccountRequest.find()
+      .select('-passwordHash')
+      .sort({ status: 1, createdAt: -1 });
+    res.json(requests);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Approve account request and create real login account
+router.post('/account-requests/:id/approve', verifyToken, checkRole('admin'), async (req, res) => {
+  try {
+    const requestDoc = await AccountRequest.findById(req.params.id);
+    if (!requestDoc) {
+      return res.status(404).json({ error: 'Account request not found' });
+    }
+    if (requestDoc.status !== 'Pending') {
+      return res.status(400).json({ error: `Request is already ${requestDoc.status}` });
+    }
+
+    const cleanEmail = requestDoc.email.trim().toLowerCase();
+    const escapedEmail = cleanEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const existing = await User.findOne({ email: { $regex: new RegExp(`^${escapedEmail}$`, 'i') } });
+    if (existing) {
+      requestDoc.status = 'Approved';
+      requestDoc.reviewedBy = req.user._id;
+      requestDoc.reviewedAt = new Date();
+      await requestDoc.save();
+      return res.status(400).json({ error: 'User with this email already exists' });
+    }
+
+    const overridePassword = req.body && req.body.password ? String(req.body.password) : '';
+    let finalPasswordHash = requestDoc.passwordHash;
+    if (overridePassword) {
+      if (overridePassword.length < 6) {
+        return res.status(400).json({ error: 'Override password must be at least 6 characters' });
+      }
+      const salt = await bcrypt.genSalt(10);
+      finalPasswordHash = await bcrypt.hash(overridePassword, salt);
+    }
+
+    const newUser = new User({
+      name: requestDoc.name,
+      email: cleanEmail,
+      rollNo: requestDoc.role === 'student' ? requestDoc.rollNo : null,
+      password: finalPasswordHash,
+      role: requestDoc.role,
+      department: requestDoc.department,
+      phone: requestDoc.phone || ''
+    });
+
+    await newUser.save();
+
+    requestDoc.status = 'Approved';
+    requestDoc.reviewedBy = req.user._id;
+    requestDoc.reviewedAt = new Date();
+    await requestDoc.save();
+
+    // Send approval notification email (only include password if Admin overrode it)
+    const loginMsg = overridePassword
+      ? `Your EduSync ${newUser.role} account has been approved! Log in with Email: ${newUser.email} and Password: ${overridePassword}`
+      : `Your EduSync ${newUser.role} account has been approved! You can now log in using your email (${newUser.email}) and the password you chose during your request.`;
+    sendEmail({
+      to: newUser.email,
+      subject: 'EduSync Account Approved ✅',
+      text: `Hello ${newUser.name},\n\n${loginMsg}\n\n- EduSync Admin`,
+      html: `<div style="font-family: Arial, sans-serif; padding: 20px; border: 1px solid #d1fae5; border-radius: 10px;"><h3 style="color: #0f766e;">Account Approved ✅</h3><p>Hello <strong>${newUser.name}</strong>,</p><p>${loginMsg}</p></div>`
+    }).catch(err => console.error('Approval email failed:', err.message));
+
+    res.json({ message: `Approved! ${newUser.name} (${newUser.email}) can now log in.`, user: newUser });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Reject account request
+router.post('/account-requests/:id/reject', verifyToken, checkRole('admin'), async (req, res) => {
+  try {
+    const requestDoc = await AccountRequest.findById(req.params.id);
+    if (!requestDoc) {
+      return res.status(404).json({ error: 'Account request not found' });
+    }
+    requestDoc.status = 'Rejected';
+    requestDoc.reviewedBy = req.user._id;
+    requestDoc.reviewedAt = new Date();
+    await requestDoc.save();
+    res.json({ message: `Rejected request for ${requestDoc.email}` });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -215,6 +325,35 @@ router.put('/settings', verifyToken, checkRole('admin'), async (req, res) => {
     res.json({ updatedConfig: config });
   } catch (error) {
     res.status(500).json({ error: error.message });
+  }
+});
+
+// Check email SMTP status
+router.get('/email-status', verifyToken, checkRole('admin'), (req, res) => {
+  res.json({
+    configured: isEmailConfigured(),
+    host: process.env.EMAIL_HOST || 'smtp.gmail.com',
+    port: parseInt(process.env.EMAIL_PORT || '587', 10),
+    user: process.env.EMAIL_USER || ''
+  });
+});
+
+// Send a real test email from Admin Settings
+router.post('/test-email', verifyToken, checkRole('admin'), async (req, res) => {
+  try {
+    const to = (req.body && req.body.to) || req.user.email;
+    const result = await sendEmail({
+      to,
+      subject: 'EduSync Test Email - SMTP Working!',
+      text: `Hello ${req.user.name}, your EduSync real email (SMTP) configuration is working properly.`,
+      html: `<div style="font-family: Arial, sans-serif; padding: 20px; border: 1px solid #d1fae5; border-radius: 10px;"><h3 style="color: #0f766e;">EduSync Real Email Working ✅</h3><p>Hello <strong>${req.user.name}</strong>, this test confirms your Gmail/SMTP configuration is active.</p></div>`
+    });
+    if (!result.sent) {
+      return res.status(400).json({ error: result.error || 'Email could not be sent' });
+    }
+    res.json({ message: `Test email sent successfully to ${to}!` });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to send test email: ' + error.message });
   }
 });
 

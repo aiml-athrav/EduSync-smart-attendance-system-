@@ -2,6 +2,7 @@ const cron = require('node-cron');
 const User = require('../models/User');
 const Notice = require('../models/Notice');
 const { calculateRiskScore } = require('./riskCalculation');
+const { sendLowAttendanceAlertEmail } = require('./emailService');
 
 async function runWeeklyCheck() {
   console.log('[Scheduler] Starting weekly attendance and risk check...');
@@ -45,6 +46,17 @@ async function runWeeklyCheck() {
           postedBy: adminId
         });
         await notice.save();
+
+        // Also send real email alert to the student's registered email
+        if (student.email) {
+          sendLowAttendanceAlertEmail({
+            to: student.email,
+            name: student.name,
+            attendancePct: attendance,
+            riskLevel: levelWord
+          }).catch(err => console.error(`[Scheduler] Email alert failed for ${student.email}:`, err.message));
+        }
+
         count++;
         console.log(`[Scheduler] Posted alert for student ${student.name} (${attendance}%, Risk: ${levelWord})`);
       }

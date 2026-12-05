@@ -33,7 +33,8 @@ const validateIP = async (req, res, next) => {
       return next();
     }
 
-    const clientIP = req.ip || req.connection.remoteAddress;
+    const rawIP = req.ip || req.connection.remoteAddress || '';
+    const clientIP = rawIP.startsWith('::ffff:') ? rawIP.slice(7) : rawIP;
 
     // Check if college allowed ranges contain it or bypass if local
     if (!ipInSubnet(clientIP, config.allowedIPRange)) {

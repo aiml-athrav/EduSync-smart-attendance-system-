@@ -12,7 +12,9 @@ const UserSchema = new mongoose.Schema({
   experienceStartDate: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
   lastLogin: { type: Date, default: Date.now },
-  isActive: { type: Boolean, default: true }
+  isActive: { type: Boolean, default: true },
+  resetOtp: { type: String, default: null },
+  resetOtpExpires: { type: Date, default: null }
 });
 
 module.exports = mongoose.model('User', UserSchema);

@@ -2,12 +2,15 @@ const express = require('express');
 const router = express.Router();
 const authController = require('../controllers/authController');
 const verifyToken = require('../middleware/auth');
-
 const checkRole = require('../middleware/role');
+const { getDepartmentRegexes } = require('../utils/departmentUtils');
 
 router.post('/login', authController.login);
 router.post('/register', authController.register);
+router.post('/request-account', authController.requestAccount);
 router.post('/logout', authController.logout);
+router.post('/forgot-password', authController.forgotPassword);
+router.post('/reset-password', authController.resetPassword);
 router.get('/verify-token', verifyToken, authController.verifyToken);
 
 router.put('/update-profile-pic', verifyToken, async (req, res) => {
@@ -53,20 +56,20 @@ router.get('/notices', verifyToken, async (req, res) => {
     let query = {};
     
     if (req.user.role === 'student') {
-      const userDept = req.user.department || '';
+      const deptRegexes = getDepartmentRegexes(req.user.department || '');
       query = {
         $or: [
           { department: 'All', targetStudent: null, targetRole: { $in: ['All', 'student'] } },
-          { department: userDept, targetStudent: null, targetRole: { $in: ['All', 'student'] } },
+          ...(deptRegexes.length ? [{ department: { $in: deptRegexes }, targetStudent: null, targetRole: { $in: ['All', 'student'] } }] : []),
           { targetStudent: req.user._id }
         ]
       };
     } else if (req.user.role === 'teacher') {
-      const userDept = req.user.department || '';
+      const deptRegexes = getDepartmentRegexes(req.user.department || '');
       query = {
         $or: [
           { department: 'All', targetStudent: null, targetRole: { $in: ['All', 'teacher'] } },
-          { department: userDept, targetStudent: null, targetRole: { $in: ['All', 'teacher'] } },
+          ...(deptRegexes.length ? [{ department: { $in: deptRegexes }, targetStudent: null, targetRole: { $in: ['All', 'teacher'] } }] : []),
           { targetStudent: req.user._id }
         ]
       };

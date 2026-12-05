@@ -303,6 +303,8 @@
                             </p>
                         </div>
                         <div class="flex flex-wrap gap-1.5" id="timetable-day-selector">
+                            <button data-day="All"
+                                class="timetable-day-btn px-3 py-1.5 rounded-lg text-label-md font-bold transition-all bg-surface-container-low text-on-surface-variant hover:bg-surface-container">All</button>
                             <button data-day="Monday"
                                 class="timetable-day-btn px-3 py-1.5 rounded-lg text-label-md font-bold transition-all bg-surface-container-low text-on-surface-variant hover:bg-surface-container">Mon</button>
                             <button data-day="Tuesday"
@@ -343,9 +345,12 @@
                 </section>
 
                 <!-- Start New Class & QR Code Generator -->
-                <section class="bg-surface-container-lowest border border-outline-variant rounded-xl shadow-sm p-lg">
+                <section id="qr-section" class="bg-surface-container-lowest border border-outline-variant rounded-xl shadow-sm p-lg">
                     <div class="flex items-center justify-between mb-4">
-                        <h3 class="text-headline-sm font-bold text-primary">Start a New Class & Generate QR</h3>
+                        <div class="flex items-center gap-2.5">
+                            <h3 class="text-headline-sm font-bold text-primary">Start a New Class & Generate QR</h3>
+                            <span id="qr-status-badge" class="hidden px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-secondary-container text-on-secondary-container">LIVE</span>
+                        </div>
                         <span class="material-symbols-outlined text-outline" data-icon="qr_code_2">qr_code_2</span>
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-12 gap-gutter">
@@ -374,6 +379,16 @@
                                     </select>
                                 </div>
                             </div>
+                            <div>
+                                <label class="text-label-md font-semibold text-on-surface-variant mb-1 block">Allowed Student Range</label>
+                                <select id="qr-radius-select"
+                                    class="w-full p-2.5 bg-surface-container-low border border-outline-variant rounded-lg text-body-md focus:ring-2 focus:ring-primary/10 focus:border-primary outline-none transition-all">
+                                    <option value="50">50 meters (Strict Classroom)</option>
+                                    <option value="100" selected>100 meters (Standard)</option>
+                                    <option value="250">250 meters (Building / Wi-Fi Drift)</option>
+                                    <option value="500">500 meters (Campus Block)</option>
+                                </select>
+                            </div>
                             <button id="generate-qr-btn"
                                 class="w-full bg-primary text-on-primary py-3 rounded-lg text-button-text font-bold shadow-md hover:bg-surface-tint active:scale-95 transition-all flex items-center justify-center gap-2">
                                 <span class="material-symbols-outlined" data-icon="play_circle">play_circle</span>
@@ -388,10 +403,16 @@
                                 <img id="qr-image" alt="QR Code" class="w-full h-full opacity-20 grayscale"
                                     src="https://lh3.googleusercontent.com/aida-public/AB6AXuCIjMxkxsrUQCxf1eu26U-QFU7Y24BshwdwI5NJ7_JeFuXlZlZTbPCSeLjAQ3tLXZ3-6GdkWDXlt4dNVYtuJ9y6BIHMZfXDbfCVnFogkx1pNhz1rwUfkd7l83HTmhBJUYsuouPvdZiOrF8YnK3aBq37StvSWxY6ktuIixP0M5UQ85t8Yy4ouT3qgm2VB369yNs5dbVUUit6v--lIlvg0psJRYwnEkslEUbmjwbymhBHPvnaNWQqxr4Sla0TY0yYdJkyC7qI7d1Xqb9R" />
                             </div>
-                            <div class="flex items-center gap-2 text-error font-bold mb-4">
-                                <span class="material-symbols-outlined text-sm" data-icon="timer">timer</span>
-                                <span class="text-label-md">QR Expiry Timer: <span id="timer">--:--</span></span>
+                            <div class="flex flex-wrap items-center justify-center gap-3 mb-2">
+                                <div class="flex items-center gap-2 text-error font-bold">
+                                    <span class="material-symbols-outlined text-sm" data-icon="timer">timer</span>
+                                    <span class="text-label-md">QR Expiry Timer: <span id="timer">--:--</span></span>
+                                </div>
+                                <span id="teacher-session-pin-badge" class="hidden px-2.5 py-0.5 rounded-full bg-primary-container text-on-primary-container text-xs font-mono font-bold tracking-wider">PIN: ----</span>
                             </div>
+                            <p id="teacher-location-status" class="text-[11px] text-on-surface-variant text-center mb-4">
+                                📍 Teacher live location will be locked when QR starts
+                            </p>
                             <!-- Live Ticker Section -->
                             <div id="live-ticker-container"
                                 class="w-full border-t border-outline-variant pt-4 hidden space-y-2">
@@ -412,6 +433,36 @@
                                 </div>
                             </div>
                         </div>
+                    </div>
+                </section>
+
+                <!-- Students in Teacher's Class Departments -->
+                <section class="bg-surface-container-lowest border border-outline-variant rounded-xl shadow-sm p-lg">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-3 border-b border-outline-variant">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <h3 class="text-headline-sm font-bold text-primary">My Department Students</h3>
+                                <span id="dept-students-count-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-primary-container text-on-primary-container">0 Students</span>
+                            </div>
+                            <p class="text-label-md text-on-surface-variant">Automatically synced from the departments of classes assigned to you</p>
+                        </div>
+                        <input id="search-dept-students" type="text" placeholder="Search name, roll no, email..." oninput="filterTeacherDeptStudents()" class="w-full sm:w-64 px-3 py-2 bg-surface-container-low border border-outline-variant rounded-lg text-xs outline-none focus:border-primary" />
+                    </div>
+                    <div class="overflow-x-auto max-h-80 custom-scrollbar">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-surface-container-low border-b border-outline-variant">
+                                    <th class="px-md py-3 text-label-md font-bold text-on-surface-variant uppercase">Roll No</th>
+                                    <th class="px-md py-3 text-label-md font-bold text-on-surface-variant uppercase">Name</th>
+                                    <th class="px-md py-3 text-label-md font-bold text-on-surface-variant uppercase">Department</th>
+                                    <th class="px-md py-3 text-label-md font-bold text-on-surface-variant uppercase">Email</th>
+                                    <th class="px-md py-3 text-label-md font-bold text-on-surface-variant uppercase">Phone</th>
+                                </tr>
+                            </thead>
+                            <tbody id="dept-students-table-body" class="divide-y divide-outline-variant">
+                                <tr><td colspan="5" class="px-md py-6 text-center text-xs text-on-surface-variant italic">Loading students...</td></tr>
+                            </tbody>
+                        </table>
                     </div>
                 </section>
             </div> <!-- End Dashboard View -->
@@ -1021,25 +1072,54 @@
             liveTickerInterval = null;
         }
 
+        function updateQRTimerDisplay(secondsLeft) {
+            const timerElement = document.getElementById('timer');
+            const minutes = Math.floor(secondsLeft / 60);
+            const seconds = secondsLeft % 60;
+            timerElement.textContent = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+        }
+
+        function setQRStatusBadge(isActive) {
+            const badge = document.getElementById('qr-status-badge');
+            if (!badge) return;
+            badge.classList.remove('hidden');
+            if (isActive) {
+                badge.textContent = 'LIVE • Active';
+                badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-secondary-container text-on-secondary-container';
+            } else {
+                badge.textContent = 'Expired';
+                badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-error-container text-error';
+            }
+        }
+
         function startQRTimer(durationSeconds, classId) {
             clearInterval(qrTimerInterval);
-            qrSecondsLeft = durationSeconds;
+            qrSecondsLeft = Math.max(0, Math.floor(durationSeconds));
             const timerElement = document.getElementById('timer');
 
+            if (qrSecondsLeft <= 0) {
+                timerElement.textContent = "Expired";
+                setQRStatusBadge(false);
+                document.getElementById('qr-image').classList.add('opacity-20', 'grayscale');
+                stopLiveTicker();
+                return;
+            }
+
+            setQRStatusBadge(true);
+            updateQRTimerDisplay(qrSecondsLeft);
             startLiveTicker(classId);
 
             qrTimerInterval = setInterval(() => {
+                qrSecondsLeft--;
                 if (qrSecondsLeft <= 0) {
                     clearInterval(qrTimerInterval);
                     timerElement.textContent = "Expired";
+                    setQRStatusBadge(false);
                     document.getElementById('qr-image').classList.add('opacity-20', 'grayscale');
                     stopLiveTicker();
                     return;
                 }
-                const minutes = Math.floor(qrSecondsLeft / 60);
-                const seconds = qrSecondsLeft % 60;
-                timerElement.textContent = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
-                qrSecondsLeft--;
+                updateQRTimerDisplay(qrSecondsLeft);
             }, 1000);
         }
         // View Toggling logic
@@ -1260,7 +1340,7 @@
 
             function renderTimetableForDay(day) {
                 currentTimetableDay = day;
-                document.getElementById('timetable-subtitle').textContent = `Scheduled classes for ${day}`;
+                document.getElementById('timetable-subtitle').textContent = day === 'All' ? 'All scheduled classes' : `Scheduled classes for ${day}`;
 
                 document.querySelectorAll('.timetable-day-btn').forEach(btn => {
                     if (btn.getAttribute('data-day') === day) {
@@ -1273,12 +1353,13 @@
                 const tbody = document.getElementById('timetable-table-body');
                 tbody.innerHTML = '';
 
-                const filtered = dashboardClasses.filter(cls => cls.day === day);
+                const filtered = day === 'All' ? dashboardClasses : dashboardClasses.filter(cls => cls.day === day);
                 if (filtered.length > 0) {
                     filtered.forEach(cls => {
+                        const timeDisplay = day === 'All' ? `${cls.day} • ${cls.time}` : cls.time;
                         tbody.innerHTML += `
                         <tr class="hover:bg-surface-container-low transition-colors border-b border-outline-variant">
-                            <td class="px-md py-4 text-body-md font-medium text-on-surface-variant">${cls.time}</td>
+                            <td class="px-md py-4 text-body-md font-medium text-on-surface-variant">${timeDisplay}</td>
                             <td class="px-md py-4 text-body-md font-medium">${cls.department}</td>
                             <td class="px-md py-4 text-body-md font-bold text-primary">${cls.subject}</td>
                             <td class="px-md py-4 text-body-md font-medium">${cls.name}</td>
@@ -1383,6 +1464,44 @@
                 }
             };
 
+            window.filterTeacherDeptStudents = function() {
+                const list = window.teacherDeptStudents || [];
+                const query = (document.getElementById('search-dept-students')?.value || '').trim().toLowerCase();
+                const filtered = query
+                    ? list.filter(s =>
+                        (s.name && s.name.toLowerCase().includes(query)) ||
+                        (s.rollNo && s.rollNo.toLowerCase().includes(query)) ||
+                        (s.email && s.email.toLowerCase().includes(query)) ||
+                        (s.department && s.department.toLowerCase().includes(query))
+                      )
+                    : list;
+
+                const badge = document.getElementById('dept-students-count-badge');
+                if (badge) badge.textContent = `${list.length} Student${list.length === 1 ? '' : 's'}`;
+
+                const tbody = document.getElementById('dept-students-table-body');
+                if (!tbody) return;
+                tbody.innerHTML = '';
+                if (filtered.length === 0) {
+                    const msg = list.length === 0
+                        ? 'No students found for your assigned class departments (or no classes assigned to you yet).'
+                        : 'No matching students.';
+                    tbody.innerHTML = `<tr><td colspan="5" class="px-md py-6 text-center text-xs text-on-surface-variant italic">${msg}</td></tr>`;
+                    return;
+                }
+                filtered.forEach(s => {
+                    tbody.innerHTML += `
+                        <tr class="hover:bg-surface-container-low transition-colors">
+                            <td class="px-md py-3 text-xs font-bold text-primary">${s.rollNo || 'N/A'}</td>
+                            <td class="px-md py-3 text-body-md font-semibold">${s.name}</td>
+                            <td class="px-md py-3 text-xs text-on-surface-variant">${s.department}</td>
+                            <td class="px-md py-3 text-xs text-on-surface-variant">${s.email}</td>
+                            <td class="px-md py-3 text-xs text-on-surface-variant">${s.phone || '-'}</td>
+                        </tr>
+                    `;
+                });
+            };
+
             // Load Teacher Dashboard
             async function loadTeacherDashboard() {
                 try {
@@ -1415,8 +1534,11 @@
                     if (data.activeClasses && data.activeClasses.length > 0) {
                         activeClassesList = data.activeClasses;
                         data.activeClasses.forEach(cls => {
-                            select.innerHTML += `<option value="${cls.id}">${cls.name} - ${cls.subject}</option>`;
+                            select.innerHTML += `<option value="${cls.id}">${cls.name} - ${cls.subject} (${cls.department})</option>`;
                         });
+                        restoreActiveQR();
+                    } else {
+                        select.innerHTML = `<option value="">No classes assigned to your account</option>`;
                     }
 
                     // Populate Timetable
@@ -1424,6 +1546,10 @@
                         dashboardClasses = data.activeClasses;
                     }
                     renderTimetableForDay(currentTimetableDay);
+
+                    // Populate Department Students
+                    window.teacherDeptStudents = data.departmentStudents || [];
+                    filterTeacherDeptStudents();
 
                     // Fetch and update banner notices
                     try {
@@ -1976,6 +2102,61 @@
                 });
             }
 
+            function updateTeacherLocationStatus(location, warning = '') {
+                const statusEl = document.getElementById('teacher-location-status');
+                if (!statusEl) return;
+                if (location && location.latitude !== undefined && location.longitude !== undefined) {
+                    statusEl.className = 'text-[11px] text-secondary font-semibold text-center mb-4';
+                    statusEl.textContent = `📍 Live Geofence Active (${Number(location.latitude).toFixed(4)}, ${Number(location.longitude).toFixed(4)} • ${location.radius || 100}m radius)`;
+                } else if (warning) {
+                    statusEl.className = 'text-[11px] text-error font-semibold text-center mb-4';
+                    statusEl.textContent = `⚠️ ${warning} (Using college default location)`;
+                } else {
+                    statusEl.className = 'text-[11px] text-on-surface-variant text-center mb-4';
+                    statusEl.textContent = '📍 Using college default location';
+                }
+            }
+
+            async function restoreActiveQR() {
+                try {
+                    const res = await apiFetch('/teacher/active-qr');
+                    if (!res.ok) return;
+                    const data = await res.json();
+                    if (data.activeQR && data.activeQR.remainingSeconds > 0) {
+                        const select = document.getElementById('qr-class-select');
+                        if (select && data.activeQR.classId) {
+                            select.value = data.activeQR.classId;
+                        }
+                        const img = document.getElementById('qr-image');
+                        img.src = data.activeQR.qrCode;
+                        img.classList.remove('opacity-20', 'grayscale');
+                        updateTeacherLocationStatus(data.activeQR.location);
+                        const pinBadge = document.getElementById('teacher-session-pin-badge');
+                        if (pinBadge && data.activeQR.pin) {
+                            pinBadge.textContent = `PIN: ${data.activeQR.pin}`;
+                            pinBadge.classList.remove('hidden');
+                        }
+                        startQRTimer(data.activeQR.remainingSeconds, data.activeQR.classId);
+                    }
+                } catch (err) {
+                    console.error('Failed to restore active QR:', err);
+                }
+            }
+
+            function getTeacherLiveLocation() {
+                return new Promise((resolve) => {
+                    if (!navigator.geolocation) {
+                        resolve({ warning: 'Geolocation not supported by browser' });
+                        return;
+                    }
+                    navigator.geolocation.getCurrentPosition(
+                        (pos) => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
+                        (err) => resolve({ warning: 'Teacher location unavailable: ' + err.message }),
+                        { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+                    );
+                });
+            }
+
             // Initialize dashboard
             loadTeacherDashboard();
 
@@ -1987,6 +2168,7 @@
 
                 const val = parseFloat(document.getElementById('qr-expiry-value').value) || 5;
                 const unit = document.getElementById('qr-expiry-unit').value;
+                const radius = parseInt(document.getElementById('qr-radius-select')?.value, 10) || 100;
                 let durationSeconds = val;
                 if (unit === 'minutes') {
                     durationSeconds = Math.round(val * 60);
@@ -1995,13 +2177,20 @@
                 }
 
                 const originalContent = btn.innerHTML;
-                btn.innerHTML = `<span class="material-symbols-outlined animate-spin">progress_activity</span> Generating...`;
+                btn.innerHTML = `<span class="material-symbols-outlined animate-spin">progress_activity</span> Tracking Location & Generating...`;
                 btn.disabled = true;
 
                 try {
+                    const geo = await getTeacherLiveLocation();
+                    const payload = { classId, durationSeconds, radius };
+                    if (geo.latitude !== undefined && geo.longitude !== undefined) {
+                        payload.latitude = geo.latitude;
+                        payload.longitude = geo.longitude;
+                    }
+
                     const response = await apiFetch('/teacher/generate-qr', {
                         method: 'POST',
-                        body: JSON.stringify({ classId, durationSeconds })
+                        body: JSON.stringify(payload)
                     });
 
                     const data = await response.json();
@@ -2010,9 +2199,19 @@
                     const img = document.getElementById('qr-image');
                     img.src = data.qrCode;
                     img.classList.remove('opacity-20', 'grayscale');
+                    updateTeacherLocationStatus(data.location, geo.warning);
+                    const pinBadge = document.getElementById('teacher-session-pin-badge');
+                    if (pinBadge && data.pin) {
+                        pinBadge.textContent = `PIN: ${data.pin}`;
+                        pinBadge.classList.remove('hidden');
+                    }
 
-                    const expirySeconds = Math.floor((data.expiresAt - Date.now()) / 1000);
-                    startQRTimer(expirySeconds > 0 ? expirySeconds : 15, classId);
+                    const serverDuration = Number(data.durationSeconds);
+                    const fallbackSeconds = Math.floor((data.expiresAt - Date.now()) / 1000);
+                    const timerDuration = Number.isFinite(serverDuration) && serverDuration > 0
+                        ? serverDuration
+                        : (fallbackSeconds > 0 ? fallbackSeconds : durationSeconds);
+                    startQRTimer(timerDuration, classId);
 
                 } catch (err) {
                     console.error(err);

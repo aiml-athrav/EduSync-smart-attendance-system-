@@ -7,13 +7,14 @@ const validateIP = require('../middleware/ipValidation');
 const Attendance = require('../models/Attendance');
 const Class = require('../models/Class');
 const attendanceController = require('../controllers/attendanceController');
+const { buildDepartmentQuery, departmentsMatch } = require('../utils/departmentUtils');
 
 router.get('/dashboard', verifyToken, checkRole('student'), async (req, res) => {
   try {
     const studentId = req.user._id;
 
-    // Find all classes registered or available in the department
-    const classes = await Class.find({ department: req.user.department }).populate('teacherId', 'name');
+    // Find all classes in the student's department (including aliases like AIML / Artificial Intelligence)
+    const classes = await Class.find(buildDepartmentQuery(req.user.department)).populate('teacherId', 'name');
     
     // Find attendance records for this student
     const records = await Attendance.find({ studentId });
@@ -86,23 +87,96 @@ router.get('/attendance-history', verifyToken, checkRole('student'), async (req,
 // Mark attendance endpoint with validations
 router.post('/mark-attendance', verifyToken, checkRole('student'), checkGeolocation, validateIP, attendanceController.markAttendance);
 
-// Get active QRs for student's department
+// Get active QRs for student's department (without exposing raw QR code or PIN)
 router.get('/active-qrs', verifyToken, checkRole('student'), async (req, res) => {
   try {
     const QRCode = require('../models/QRCode');
     const Class = require('../models/Class');
+    const QRCodeLib = require('qrcode');
 
-    // Get all classes in the student's department
-    const studentClasses = await Class.find({ department: req.user.department });
+    const classQuery = buildDepartmentQuery(req.user.department);
+
+    // Get all classes in the student's department (case-insensitive & alias-aware)
+    const studentClasses = await Class.find(classQuery);
     const classIds = studentClasses.map(c => c._id);
 
     // Find active QRs for these classes
-    const activeQRs = await QRCode.find({
+    const now = new Date();
+    const rawActiveQRs = await QRCode.find({
       classId: { $in: classIds },
-      expiresAt: { $gt: new Date() }
-    }).populate('classId', 'name subject room');
+      status: { $ne: 'expired' },
+      expiresAt: { $gt: now }
+    })
+      .populate('classId', 'name subject room department')
+      .sort({ generatedAt: -1 });
 
-    res.json({ activeQRs });
+    // Check which classes student has already marked today
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    const todayMarks = await Attendance.find({
+      studentId: req.user._id,
+      classId: { $in: classIds },
+      markedTime: { $gte: startOfDay }
+    }).select('classId');
+    const markedClassIds = new Set(todayMarks.map(m => m.classId.toString()));
+
+    // Filter out orphaned QRs and build protected blurred-preview payloads
+    const validQRs = rawActiveQRs.filter(qr => qr.classId);
+    const activeQRs = await Promise.all(
+      validQRs.map(async (qr) => {
+        const previewImage = await QRCodeLib.toDataURL(`PROTECTED-SESSION-${qr._id}`, {
+          width: 240,
+          margin: 2,
+          color: { dark: '#0f172a', light: '#ffffff' }
+        });
+        return {
+          _id: qr._id,
+          classId: qr.classId,
+          expiresAt: qr.expiresAt,
+          generatedAt: qr.generatedAt,
+          hasTeacherLocation: Boolean(qr.geoRequired && qr.location),
+          alreadyMarked: markedClassIds.has(qr.classId._id.toString()),
+          previewImage
+        };
+      })
+    );
+
+    res.json({ activeQRs, serverTime: now.getTime() });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Unlock session PIN/QR code only after front-camera live face verification on student device
+router.post('/unlock-qr-code', verifyToken, checkRole('student'), async (req, res) => {
+  try {
+    const QRCode = require('../models/QRCode');
+    const Class = require('../models/Class');
+    const { qrId, faceVerified } = req.body;
+
+    if (!qrId || !faceVerified) {
+      return res.status(400).json({ error: 'Live camera face verification is required to unlock code' });
+    }
+
+    const qrRecord = await QRCode.findById(qrId);
+    if (!qrRecord || qrRecord.status === 'expired' || new Date() > qrRecord.expiresAt) {
+      return res.status(400).json({ error: 'QR session has expired' });
+    }
+
+    const classInfo = await Class.findById(qrRecord.classId);
+    if (!classInfo) {
+      return res.status(404).json({ error: 'Class not found' });
+    }
+
+    if (req.user.department && classInfo.department && !departmentsMatch(req.user.department, classInfo.department)) {
+      return res.status(403).json({ error: 'You are not enrolled in this class department' });
+    }
+
+    res.json({
+      pin: qrRecord.pin,
+      qrCode: qrRecord.code,
+      classId: qrRecord.classId
+    });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -114,8 +188,8 @@ router.get('/classmates', verifyToken, checkRole('student'), async (req, res) =>
     const User = require('../models/User');
     const classmates = await User.find({
       role: 'student',
-      department: req.user.department
-    }).select('name email rollNo profilePic phone').sort({ rollNo: 1 });
+      ...buildDepartmentQuery(req.user.department)
+    }).select('name email rollNo profilePic phone department').sort({ rollNo: 1 });
     res.json({ classmates });
   } catch (error) {
     res.status(500).json({ error: error.message });

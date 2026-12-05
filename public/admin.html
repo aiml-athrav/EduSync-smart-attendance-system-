@@ -188,9 +188,12 @@
                 <span class="material-symbols-outlined" data-icon="grid_view">grid_view</span>
                 <span class="text-label-md font-label-md">Overview</span>
             </button>
-            <button id="btn-nav-students" class="w-full text-left flex items-center gap-3 text-on-surface-variant px-4 py-3 mx-2 rounded-lg hover:bg-surface-container-low transition-colors cursor-pointer" onclick="showView('students')">
-                <span class="material-symbols-outlined" data-icon="group">group</span>
-                <span class="text-label-md font-label-md">Students Section</span>
+            <button id="btn-nav-students" class="w-full text-left flex items-center justify-between gap-3 text-on-surface-variant px-4 py-3 mx-2 rounded-lg hover:bg-surface-container-low transition-colors cursor-pointer" onclick="showView('students')">
+                <div class="flex items-center gap-3">
+                    <span class="material-symbols-outlined" data-icon="group">group</span>
+                    <span class="text-label-md font-label-md">Students Section</span>
+                </div>
+                <span id="requests-badge-count" class="hidden px-2 py-0.5 text-[10px] font-bold bg-error text-on-error rounded-full">0</span>
             </button>
             <button id="btn-nav-teachers" class="w-full text-left flex items-center gap-3 text-on-surface-variant px-4 py-3 mx-2 rounded-lg hover:bg-surface-container-low transition-colors cursor-pointer" onclick="showView('teachers')">
                 <span class="material-symbols-outlined" data-icon="school">school</span>
@@ -387,6 +390,35 @@
 
             <!-- VIEW: STUDENTS -->
             <div id="view-students" class="hidden space-y-lg">
+                <!-- Pending Account Requests Card -->
+                <div class="bg-surface-container-lowest rounded-xl border border-outline-variant shadow-sm overflow-hidden">
+                    <div class="p-lg border-b border-outline-variant flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <h4 class="text-headline-sm text-primary font-bold">Account Access Requests</h4>
+                            <p class="text-label-md text-on-surface-variant">Requests sent from the Login page. Approve to let them log in with their email &amp; password.</p>
+                        </div>
+                        <button type="button" onclick="loadAccountRequests()" class="px-3.5 py-2 bg-surface-container-low border border-outline-variant rounded-lg text-xs font-bold hover:bg-surface-container transition-all flex items-center gap-1.5 self-start sm:self-auto">
+                            <span class="material-symbols-outlined text-[16px]">refresh</span> Refresh Requests
+                        </button>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left">
+                            <thead class="bg-surface-container-low text-on-surface-variant text-label-md uppercase tracking-wider">
+                                <tr>
+                                    <th class="px-lg py-3 font-semibold">Applicant</th>
+                                    <th class="px-lg py-3 font-semibold">Email</th>
+                                    <th class="px-lg py-3 font-semibold">Role &amp; Dept</th>
+                                    <th class="px-lg py-3 font-semibold">Status</th>
+                                    <th class="px-lg py-3 font-semibold text-right">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="account-requests-body" class="divide-y divide-outline-variant">
+                                <tr><td colspan="5" class="px-lg py-4 text-center text-xs text-on-surface-variant italic">Loading requests...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
                 <div class="bg-surface-container-lowest rounded-xl border border-outline-variant shadow-sm overflow-hidden">
                     <div class="p-lg border-b border-outline-variant flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                         <div>
@@ -406,10 +438,10 @@
                     </div>
 
                     <!-- Filter Bar -->
-                    <div class="p-lg bg-surface-container-low/50 border-b border-outline-variant grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="p-lg bg-surface-container-low/50 border-b border-outline-variant grid grid-cols-1 sm:grid-cols-4 gap-4 items-end">
                         <div>
                             <label class="block text-label-md font-bold text-on-surface-variant mb-1">Filter by Department</label>
-                            <select id="filter-student-dept" onchange="filterStudentsList()" class="w-full border border-outline-variant rounded-lg p-2.5 bg-surface-container-lowest text-body-md outline-none focus:border-primary">
+                            <select id="filter-student-dept" onchange="onStudentDeptFilterChange()" class="w-full border border-outline-variant rounded-lg p-2.5 bg-surface-container-lowest text-body-md outline-none focus:border-primary">
                                 <option value="All">All Departments</option>
                             </select>
                         </div>
@@ -422,6 +454,11 @@
                         <div>
                             <label class="block text-label-md font-bold text-on-surface-variant mb-1">Search Student</label>
                             <input type="text" id="search-student-query" oninput="filterStudentsList()" placeholder="Search by name, roll no, email..." class="w-full border border-outline-variant rounded-lg p-2.5 bg-surface-container-lowest text-body-md outline-none focus:border-primary">
+                        </div>
+                        <div>
+                            <button type="button" onclick="resetStudentFilters()" class="w-full px-3 py-2.5 border border-outline-variant bg-surface-container-lowest hover:bg-surface-container rounded-lg text-xs font-bold text-on-surface-variant transition-all">
+                                Reset Filters
+                            </button>
                         </div>
                     </div>
 
@@ -487,6 +524,7 @@
                                     <th class="px-lg py-4 font-semibold">Department</th>
                                     <th class="px-lg py-4 font-semibold">Email</th>
                                     <th class="px-lg py-4 font-semibold">Phone</th>
+                                    <th class="px-lg py-4 font-semibold">Assigned Classes</th>
                                     <th class="px-lg py-4 font-semibold text-right">Actions</th>
                                 </tr>
                             </thead>
@@ -598,6 +636,24 @@
                     <div class="flex justify-end gap-3 border-t border-outline-variant pt-4">
                         <button id="btn-apply-settings" class="px-6 py-2.5 bg-secondary text-on-secondary rounded-lg font-button-text hover:opacity-90 active:scale-95 shadow-sm transition-all">Apply Settings</button>
                     </div>
+                </div>
+
+                <!-- Real Email (Gmail SMTP) Status & Test Card -->
+                <div class="bg-surface-container-lowest p-lg rounded-xl border border-outline-variant shadow-sm space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h4 class="text-headline-sm font-bold text-primary">Real Email (Gmail / SMTP)</h4>
+                            <p class="text-xs text-on-surface-variant">Sends attendance confirmations, weekly shortage alerts, welcome credentials, and password-reset OTPs.</p>
+                        </div>
+                        <span id="admin-email-status-badge" class="px-3 py-1 rounded-full text-xs font-bold bg-surface-container-high text-on-surface-variant">Checking...</span>
+                    </div>
+                    <div class="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+                        <input id="input-test-email" type="email" placeholder="Enter real Gmail to test (e.g. you@gmail.com)" class="flex-1 border border-outline-variant rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" />
+                        <button id="btn-test-email" type="button" class="px-5 py-2.5 bg-primary text-on-primary rounded-lg font-button-text text-sm hover:opacity-90 active:scale-95 shadow-sm transition-all whitespace-nowrap">
+                            Send Test Email
+                        </button>
+                    </div>
+                    <p id="admin-email-help" class="text-xs text-on-surface-variant"></p>
                 </div>
             </div>
 
@@ -723,9 +779,40 @@
                         </div>
                     </div>
                 </div>
+                <div id="teacher-quick-class-fields" class="hidden border border-primary/25 rounded-lg p-3 bg-primary-container/15 space-y-2">
+                    <span class="block text-label-md font-bold text-primary">Assign First Class Now (Optional)</span>
+                    <div class="grid grid-cols-2 gap-2">
+                        <input type="text" id="quick-class-subject" placeholder="Subject (e.g. Data Structures)" class="w-full border border-outline-variant rounded p-1.5 text-xs bg-white outline-none">
+                        <input type="text" id="quick-class-name" placeholder="Class (e.g. B.Tech CS 3rd Year)" class="w-full border border-outline-variant rounded p-1.5 text-xs bg-white outline-none">
+                    </div>
+                    <div class="grid grid-cols-4 gap-2">
+                        <select id="quick-class-day" class="border border-outline-variant rounded p-1 text-xs bg-white outline-none">
+                            <option value="Monday">Mon</option>
+                            <option value="Tuesday">Tue</option>
+                            <option value="Wednesday">Wed</option>
+                            <option value="Thursday">Thu</option>
+                            <option value="Friday">Fri</option>
+                            <option value="Saturday">Sat</option>
+                            <option value="Sunday">Sun</option>
+                        </select>
+                        <input type="time" id="quick-class-start" value="10:00" class="border border-outline-variant rounded p-1 text-xs bg-white outline-none">
+                        <input type="time" id="quick-class-end" value="11:00" class="border border-outline-variant rounded p-1 text-xs bg-white outline-none">
+                        <input type="text" id="quick-class-room" value="Room 101" placeholder="Room" class="border border-outline-variant rounded p-1 text-xs bg-white outline-none">
+                    </div>
+                </div>
                 <div>
                     <label class="block text-label-md font-bold text-on-surface-variant mb-1">Department</label>
-                    <input type="text" id="user-dept" required class="w-full border border-outline-variant rounded-lg p-2.5 text-body-md focus:border-primary outline-none">
+                    <input type="text" id="user-dept" list="dept-suggestions" required placeholder="e.g. AIML, Artificial Intelligence, Computer Science" oninput="updateStudentAutoConnectPreview()" class="w-full border border-outline-variant rounded-lg p-2.5 text-body-md focus:border-primary outline-none">
+                    <datalist id="dept-suggestions">
+                        <option value="AIML"></option>
+                        <option value="Artificial Intelligence"></option>
+                        <option value="Computer Science"></option>
+                        <option value="Information Technology"></option>
+                        <option value="Electronics"></option>
+                        <option value="Electrical Engineering"></option>
+                        <option value="Mechanical Engineering"></option>
+                    </datalist>
+                    <p id="student-auto-connect-preview" class="hidden mt-1.5 text-[11px] font-medium px-2.5 py-1.5 rounded-lg bg-secondary-container/40 text-on-secondary-container"></p>
                 </div>
                 <div>
                     <label class="block text-label-md font-bold text-on-surface-variant mb-1">Phone Number</label>
@@ -804,7 +891,7 @@
                 </div>
                 <div>
                     <label class="block text-label-md font-bold text-on-surface-variant mb-1">Department</label>
-                    <input type="text" id="class-dept" placeholder="e.g. Computer Science" required class="w-full border border-outline-variant rounded-lg p-2.5 text-body-md focus:border-primary outline-none">
+                    <input type="text" id="class-dept" list="dept-suggestions" placeholder="e.g. AIML, Computer Science" required class="w-full border border-outline-variant rounded-lg p-2.5 text-body-md focus:border-primary outline-none">
                 </div>
                 <div class="grid grid-cols-3 gap-2">
                     <div>
@@ -1308,6 +1395,32 @@
                     }
                 }
 
+                // Fetch Account Requests
+                await loadAccountRequests();
+
+                // Fetch Email Status
+                try {
+                    const resEmailStatus = await apiFetch('/admin/email-status');
+                    if (resEmailStatus.ok) {
+                        const emailInfo = await resEmailStatus.json();
+                        const badge = document.getElementById('admin-email-status-badge');
+                        const help = document.getElementById('admin-email-help');
+                        if (badge) {
+                            if (emailInfo.configured) {
+                                badge.textContent = `Connected (${emailInfo.user})`;
+                                badge.className = 'px-3 py-1 rounded-full text-xs font-bold bg-secondary-container text-on-secondary-container';
+                                if (help) help.textContent = `SMTP active via ${emailInfo.host}:${emailInfo.port}`;
+                            } else {
+                                badge.textContent = 'Not Configured';
+                                badge.className = 'px-3 py-1 rounded-full text-xs font-bold bg-error-container text-error';
+                                if (help) help.textContent = 'Set EMAIL_USER and Gmail App Password in EMAIL_PASS inside .env, then restart server.';
+                            }
+                        }
+                    }
+                } catch (e) {
+                    console.error('Failed to check email status:', e);
+                }
+
                 // Fetch Notices
                 const resNotices = await apiFetch('/auth/notices');
                 if (resNotices.ok) {
@@ -1533,12 +1646,19 @@
             tbody.innerHTML = '';
             
             if (teachers.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="5" class="px-lg py-8 text-center text-body-md text-on-surface-variant italic">No faculty members found.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="6" class="px-lg py-8 text-center text-body-md text-on-surface-variant italic">No faculty members found.</td></tr>`;
                 return;
             }
 
             teachers.forEach(t => {
                 const initials = t.name.substring(0, 2).toUpperCase();
+                const assignedClasses = (window.adminClassesList || []).filter(c => c.teacherId && ((c.teacherId._id || c.teacherId) === t._id));
+                const assignedSummary = assignedClasses.length > 0
+                    ? assignedClasses.map(c => c.subject).slice(0, 2).join(', ') + (assignedClasses.length > 2 ? ` +${assignedClasses.length - 2}` : '')
+                    : 'No classes yet';
+                const assignedBadgeClass = assignedClasses.length > 0
+                    ? 'bg-secondary-container text-on-secondary-container'
+                    : 'bg-surface-container-high text-on-surface-variant';
                 
                 // Check if this teacher matches the highlight query
                 const query = (window.highlightTeacherQuery || '').trim().toLowerCase();
@@ -1578,7 +1698,15 @@
                                 class="w-full bg-transparent border border-transparent hover:border-outline focus:border-primary focus:bg-surface-container-lowest rounded p-1.5 text-body-md text-on-surface-variant outline-none transition-all"
                                 onblur="saveTeacherCell('${t._id}', 'phone', this.value)">
                         </td>
+                        <td class="p-2">
+                            <span class="inline-block px-2.5 py-1 rounded-full text-[11px] font-bold ${assignedBadgeClass}" title="${assignedClasses.map(c => `${c.subject} (${c.department})`).join(', ')}">
+                                ${assignedClasses.length} • ${assignedSummary}
+                            </span>
+                        </td>
                         <td class="px-lg py-4 text-right flex items-center justify-end gap-2">
+                            <button onclick="openAssignClassForTeacher('${t._id}', '${(t.department || '').replace(/'/g, "\\'")}')" class="px-2.5 py-1 bg-primary-container text-on-primary-container hover:bg-primary hover:text-on-primary rounded-lg text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1">
+                                <span class="material-symbols-outlined text-[15px]">add_circle</span> Assign Class
+                            </button>
                             <span id="t-save-status-${t._id}" class="material-symbols-outlined text-green-600 text-[18px] opacity-0 transition-opacity">check_circle</span>
                             <button onclick="deleteUser('${t._id}', 'teacher')" class="text-error hover:text-red-700 transition-colors p-1 rounded hover:bg-error-container/20">
                                 <span class="material-symbols-outlined text-[18px]">delete</span>
@@ -1599,6 +1727,63 @@
             }
         }
 
+        const DEPT_ALIAS_GROUPS = [
+            ['aiml', 'ai/ml', 'ai & ml', 'ai and ml', 'ai', 'artificial intelligence', 'artificial intelligence and machine learning', 'artificial intelligence & machine learning', 'ai & ds', 'aids'],
+            ['cs', 'cse', 'computer science', 'computer science and engineering', 'computer science & engineering', 'computer engineering'],
+            ['it', 'information technology'],
+            ['ece', 'electronics', 'electronics and communication', 'electronics & communication', 'electronics and communication engineering'],
+            ['ee', 'eee', 'electrical', 'electrical engineering', 'electrical and electronics engineering'],
+            ['me', 'mech', 'mechanical', 'mechanical engineering'],
+            ['ce', 'civil', 'civil engineering']
+        ];
+
+        function departmentsMatchClient(a, b) {
+            const na = (a || '').trim().toLowerCase().replace(/\s+/g, ' ');
+            const nb = (b || '').trim().toLowerCase().replace(/\s+/g, ' ');
+            if (!na || !nb) return false;
+            if (na === nb) return true;
+            const grp = DEPT_ALIAS_GROUPS.find(g => g.includes(na));
+            return grp ? grp.includes(nb) : false;
+        }
+
+        window.updateStudentAutoConnectPreview = function() {
+            const role = document.getElementById('user-role')?.value;
+            const dept = document.getElementById('user-dept')?.value || '';
+            const previewEl = document.getElementById('student-auto-connect-preview');
+            if (!previewEl) return;
+            if (role !== 'student' || !dept.trim()) {
+                previewEl.classList.add('hidden');
+                return;
+            }
+            const classes = (window.adminClassesList || []).filter(c => departmentsMatchClient(c.department, dept));
+            const teacherNames = [...new Set(classes.map(c => c.teacherId && c.teacherId.name).filter(Boolean))];
+            previewEl.classList.remove('hidden');
+            if (classes.length > 0) {
+                previewEl.textContent = `✓ Automatically connects to ${classes.length} class(es) (${classes.map(c => c.subject).join(', ')}) & ${teacherNames.length} teacher(s) (${teacherNames.join(', ') || 'Assigned Faculty'}).`;
+            } else {
+                previewEl.textContent = `ℹ️ No classes in "${dept.trim()}" yet — create/assign a class in this department to auto-connect.`;
+            }
+        };
+
+        window.onStudentDeptFilterChange = function() {
+            const deptFilter = document.getElementById('filter-student-dept').value;
+            const classSelect = document.getElementById('filter-student-class');
+            if (deptFilter !== 'All' && classSelect && classSelect.value !== 'All') {
+                const targetClassObj = (window.adminClassesList || []).find(c => c.name === classSelect.value);
+                if (targetClassObj && !departmentsMatchClient(targetClassObj.department, deptFilter)) {
+                    classSelect.value = 'All';
+                }
+            }
+            filterStudentsList();
+        };
+
+        window.resetStudentFilters = function() {
+            document.getElementById('filter-student-dept').value = 'All';
+            document.getElementById('filter-student-class').value = 'All';
+            document.getElementById('search-student-query').value = '';
+            filterStudentsList();
+        };
+
         // Filtering and Searching logic for Students Directory
         function filterStudentsList() {
             window.highlightQuery = '';
@@ -1609,16 +1794,13 @@
             let filtered = allStudents;
 
             if (deptFilter !== 'All') {
-                filtered = filtered.filter(s => s.department === deptFilter);
+                filtered = filtered.filter(s => departmentsMatchClient(s.department, deptFilter));
             }
 
             if (classFilter !== 'All') {
-                // If a class (division) is selected, we filter students whose department matches the class division department
-                // or where division name contains parts of the department. Let's make it robust:
-                // Find class to check its department
                 const targetClassObj = window.adminClassesList ? window.adminClassesList.find(c => c.name === classFilter) : null;
                 if (targetClassObj) {
-                    filtered = filtered.filter(s => s.department === targetClassObj.department);
+                    filtered = filtered.filter(s => departmentsMatchClient(s.department, targetClassObj.department));
                 }
             }
 
@@ -1655,6 +1837,89 @@
 
             renderTeachersList(filtered);
         }
+
+        window.loadAccountRequests = async function() {
+            const tbody = document.getElementById('account-requests-body');
+            const badge = document.getElementById('requests-badge-count');
+            if (!tbody) return;
+            try {
+                const res = await apiFetch('/admin/account-requests');
+                if (!res.ok) return;
+                const requests = await res.json();
+                const pendingCount = requests.filter(r => r.status === 'Pending').length;
+                if (badge) {
+                    if (pendingCount > 0) {
+                        badge.textContent = pendingCount;
+                        badge.classList.remove('hidden');
+                    } else {
+                        badge.classList.add('hidden');
+                    }
+                }
+                tbody.innerHTML = '';
+                if (requests.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="5" class="px-lg py-4 text-center text-xs text-on-surface-variant italic">No account requests received yet.</td></tr>`;
+                    return;
+                }
+                requests.forEach(req => {
+                    const statusClass = req.status === 'Pending'
+                        ? 'bg-tertiary-fixed text-on-tertiary-fixed'
+                        : (req.status === 'Approved' ? 'bg-secondary-container text-on-secondary-container' : 'bg-error-container text-error');
+                    const actionHtml = req.status === 'Pending'
+                        ? `<div class="flex flex-wrap items-center justify-end gap-2">
+                               <input id="override-pwd-${req._id}" type="password" placeholder="Optional new pwd" class="w-32 px-2 py-1 text-xs border border-outline-variant rounded-lg bg-surface-container-low" />
+                               <button onclick="approveAccountRequest('${req._id}')" class="px-3 py-1 bg-secondary text-on-secondary rounded-lg text-xs font-bold hover:opacity-90">Approve &amp; Add</button>
+                               <button onclick="rejectAccountRequest('${req._id}')" class="px-3 py-1 bg-error-container text-error rounded-lg text-xs font-bold hover:opacity-90">Reject</button>
+                           </div>`
+                        : `<span class="text-xs text-on-surface-variant italic">${req.reviewedAt ? new Date(req.reviewedAt).toLocaleDateString() : '-'}</span>`;
+
+                    tbody.innerHTML += `
+                        <tr class="hover:bg-surface-container-low transition-colors">
+                            <td class="px-lg py-3 text-body-md font-bold">
+                                ${req.name}
+                                ${req.rollNo ? `<span class="block text-[11px] font-normal text-on-surface-variant">Roll: ${req.rollNo}</span>` : ''}
+                                ${req.message ? `<span class="block text-[11px] font-normal text-on-surface-variant italic">"${req.message}"</span>` : ''}
+                            </td>
+                            <td class="px-lg py-3 text-xs font-medium">${req.email}</td>
+                            <td class="px-lg py-3 text-xs"><span class="uppercase font-bold">${req.role}</span> • ${req.department}</td>
+                            <td class="px-lg py-3"><span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${statusClass}">${req.status}</span></td>
+                            <td class="px-lg py-3 text-right">${actionHtml}</td>
+                        </tr>
+                    `;
+                });
+            } catch (err) {
+                console.error('Failed to load account requests:', err);
+            }
+        };
+
+        window.approveAccountRequest = async function(reqId) {
+            const pwdInput = document.getElementById(`override-pwd-${reqId}`);
+            const password = pwdInput ? pwdInput.value.trim() : '';
+            try {
+                const res = await apiFetch(`/admin/account-requests/${reqId}/approve`, {
+                    method: 'POST',
+                    body: JSON.stringify(password ? { password } : {})
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'Failed to approve');
+                alert(data.message);
+                loadAdminDashboard();
+            } catch (err) {
+                alert(err.message);
+            }
+        };
+
+        window.rejectAccountRequest = async function(reqId) {
+            if (!confirm('Reject this account request?')) return;
+            try {
+                const res = await apiFetch(`/admin/account-requests/${reqId}/reject`, { method: 'POST' });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'Failed to reject');
+                alert(data.message);
+                loadAccountRequests();
+            } catch (err) {
+                alert(err.message);
+            }
+        };
 
         // Deleting student/faculty API helper
         window.deleteUser = async function(userId, role) {
@@ -1700,6 +1965,29 @@
             }
         });
 
+        document.getElementById('btn-test-email')?.addEventListener('click', async (e) => {
+            const btn = e.currentTarget;
+            const to = document.getElementById('input-test-email').value.trim();
+            if (!to) return alert('Please enter a recipient email address.');
+            const orig = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = 'Sending...';
+            try {
+                const res = await apiFetch('/admin/test-email', {
+                    method: 'POST',
+                    body: JSON.stringify({ to })
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'Failed to send test email');
+                alert(data.message);
+            } catch (err) {
+                alert(err.message);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = orig;
+            }
+        });
+
         // Add User Modal logic
         const modal = document.getElementById('add-user-modal');
         
@@ -1712,11 +2000,14 @@
             
             if (role === 'teacher') {
                 document.getElementById('teacher-experience-fields').classList.remove('hidden');
+                document.getElementById('teacher-quick-class-fields').classList.remove('hidden');
                 document.getElementById('add-user-modal-title').textContent = 'Add New Teacher / Faculty';
             } else {
                 document.getElementById('teacher-experience-fields').classList.add('hidden');
+                document.getElementById('teacher-quick-class-fields').classList.add('hidden');
                 document.getElementById('add-user-modal-title').textContent = 'Add New Student';
             }
+            updateStudentAutoConnectPreview();
             modal.classList.remove('hidden');
         };
 
@@ -1725,10 +2016,13 @@
 
         document.getElementById('user-role').addEventListener('change', (e) => {
             const expFields = document.getElementById('teacher-experience-fields');
+            const quickClassFields = document.getElementById('teacher-quick-class-fields');
             if (e.target.value === 'teacher') {
                 expFields.classList.remove('hidden');
+                quickClassFields.classList.remove('hidden');
             } else {
                 expFields.classList.add('hidden');
+                quickClassFields.classList.add('hidden');
             }
         });
 
@@ -1760,11 +2054,32 @@
                 });
                 const data = await res.json();
                 if (!res.ok) throw new Error(data.error || 'Failed to create user');
+
+                // If creating a teacher and quick-class Subject was provided, assign the class right away
+                const quickSubject = document.getElementById('quick-class-subject')?.value.trim();
+                if (payload.role === 'teacher' && quickSubject && data.user && data.user._id) {
+                    const quickClassPayload = {
+                        name: document.getElementById('quick-class-name')?.value.trim() || `${payload.department} Batch`,
+                        subject: quickSubject,
+                        teacherId: data.user._id,
+                        department: payload.department,
+                        semester: 1,
+                        room: document.getElementById('quick-class-room')?.value.trim() || 'Room 101',
+                        capacity: 60,
+                        day: document.getElementById('quick-class-day')?.value || 'Monday',
+                        startTime: document.getElementById('quick-class-start')?.value || '10:00',
+                        endTime: document.getElementById('quick-class-end')?.value || '11:00'
+                    };
+                    await apiFetch('/admin/add-class', {
+                        method: 'POST',
+                        body: JSON.stringify(quickClassPayload)
+                    });
+                }
                 
                 modal.classList.add('hidden');
                 e.target.reset();
-                loadAdminDashboard(); // Refresh users list
-                alert('User created successfully');
+                loadAdminDashboard(); // Refresh users & classes list
+                alert(quickSubject && payload.role === 'teacher' ? 'Teacher created and class assigned!' : 'User created successfully');
             } catch (err) {
                 errDiv.textContent = err.message;
                 errDiv.classList.remove('hidden');
@@ -1956,6 +2271,16 @@
 
             container.innerHTML = tableHTML;
         }
+
+        window.openAssignClassForTeacher = function(teacherId, department) {
+            document.getElementById('class-id').value = '';
+            document.getElementById('add-class-form').reset();
+            document.getElementById('class-teacher').value = teacherId;
+            document.getElementById('class-dept').value = department || '';
+            document.getElementById('class-modal-title').textContent = 'Assign Class to Teacher';
+            document.getElementById('btn-submit-class').innerHTML = '<span class="material-symbols-outlined text-[18px]">add_circle</span> Assign Class';
+            document.getElementById('add-class-modal').classList.remove('hidden');
+        };
 
         window.quickAddClassForCell = function(day, startTime, endTime, dept, className) {
             document.getElementById('class-id').value = '';

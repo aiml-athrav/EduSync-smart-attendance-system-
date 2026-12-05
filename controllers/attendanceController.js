@@ -3,6 +3,9 @@ const Attendance = require('../models/Attendance');
 const QRCodeModel = require('../models/QRCode');
 const CollegeConfig = require('../models/CollegeConfig');
 const crypto = require('crypto');
+const QRCodeLib = require('qrcode');
+const { sendAttendanceConfirmationEmail } = require('../services/emailService');
+const { buildDepartmentQuery } = require('../utils/departmentUtils');
 
 exports.generateQR = async (req, res) => {
   try {
@@ -22,22 +25,67 @@ exports.generateQR = async (req, res) => {
     }
 
     const config = await CollegeConfig.findOne();
-    const expirySeconds = req.body.durationSeconds ? parseInt(req.body.durationSeconds) : (config ? config.qrExpirySeconds : 15);
+    const parsedDuration = Number(req.body.durationSeconds);
+    const expirySeconds = Number.isFinite(parsedDuration) && parsedDuration > 0
+      ? Math.round(parsedDuration)
+      : (config ? config.qrExpirySeconds : 15);
 
-    // Generate unique code
+    // Expire any previously active QR codes for this class so only the latest session is active
+    await QRCodeModel.updateMany(
+      { classId, status: 'active' },
+      { $set: { status: 'expired' } }
+    );
+
+    // Generate unique code and 4-digit session PIN
     const code = crypto.randomBytes(16).toString('hex');
+    const pin = String(Math.floor(1000 + Math.random() * 9000));
     const expiresAt = new Date(Date.now() + expirySeconds * 1000);
 
+    // Capture teacher's live location if provided
+    const lat = Number(req.body.latitude);
+    const lon = Number(req.body.longitude);
+    const reqRadius = Number(req.body.radius);
+    const hasLiveLocation =
+      req.body.latitude !== undefined &&
+      req.body.longitude !== undefined &&
+      Number.isFinite(lat) &&
+      Number.isFinite(lon);
+
+    const allowedRadius =
+      Number.isFinite(reqRadius) && reqRadius > 0
+        ? Math.round(reqRadius)
+        : (config && config.location && config.location.radius ? config.location.radius : 100);
+
     // Save QR to DB
-    const qrRecord = new QRCodeModel({
+    const qrRecordData = {
       classId,
       code,
-      expiresAt
-    });
+      pin,
+      expiresAt,
+      status: 'active'
+    };
+
+    if (hasLiveLocation) {
+      qrRecordData.location = {
+        latitude: lat,
+        longitude: lon,
+        radius: allowedRadius
+      };
+      qrRecordData.geoRequired = true;
+    }
+
+    const qrRecord = new QRCodeModel(qrRecordData);
     await qrRecord.save();
 
-    // Generate QR Image using public free API
-    const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${code}`;
+    // Generate QR image locally as a data URL (no external API dependency)
+    const qrCodeUrl = await QRCodeLib.toDataURL(code, {
+      width: 300,
+      margin: 2,
+      color: {
+        dark: '#0f172a',
+        light: '#ffffff'
+      }
+    });
 
     const minutes = Math.floor(expirySeconds / 60);
     const seconds = expirySeconds % 60;
@@ -45,8 +93,12 @@ exports.generateQR = async (req, res) => {
 
     res.json({
       qrCode: qrCodeUrl,
+      code,
+      pin,
+      durationSeconds: expirySeconds,
       expiresAt: expiresAt.getTime(),
-      expiresIn: expiresIn
+      expiresIn: expiresIn,
+      location: qrRecord.geoRequired ? qrRecord.location : null
     });
   } catch (error) {
     res.status(500).json({ error: 'Failed to generate QR: ' + error.message });
@@ -62,29 +114,41 @@ exports.markAttendance = async (req, res) => {
 
     if (qrCode) {
       // Validate QR code
-      const qrRecord = await QRCodeModel.findOne({ code: qrCode });
+      const qrRecord = await QRCodeModel.findOne({ code: String(qrCode).trim() });
       if (!qrRecord) {
         return res.status(400).json({ error: 'Invalid QR Code' });
       }
 
-      if (new Date() > qrRecord.expiresAt) {
-        qrRecord.status = 'expired';
-        await qrRecord.save();
+      if (qrRecord.status === 'expired' || new Date() > qrRecord.expiresAt) {
+        if (qrRecord.status !== 'expired') {
+          qrRecord.status = 'expired';
+          await qrRecord.save();
+        }
         return res.status(400).json({ error: 'QR Code has expired' });
       }
 
       classId = qrRecord.classId;
       qrRecord.usedCount += 1;
-      qrRecord.status = 'used';
       await qrRecord.save();
     } else if (pin) {
-      // PIN validation (fallback or manual simulation)
-      // Find the first active class in the student's department today
-      const classes = await Class.find({ department: req.user.department });
-      if (classes.length === 0) {
-        return res.status(400).json({ error: 'No active classes found for your department' });
+      // Validate active session 4-digit PIN for a class in the student's department (including aliases)
+      const deptClasses = await Class.find(buildDepartmentQuery(req.user.department));
+      const deptClassIds = deptClasses.map(c => c._id);
+
+      const qrRecord = await QRCodeModel.findOne({
+        pin: String(pin).trim(),
+        classId: { $in: deptClassIds },
+        status: { $ne: 'expired' },
+        expiresAt: { $gt: new Date() }
+      }).sort({ generatedAt: -1 });
+
+      if (!qrRecord) {
+        return res.status(400).json({ error: 'Invalid or expired class PIN' });
       }
-      classId = classes[0]._id; // fallback to first class
+
+      classId = qrRecord.classId;
+      qrRecord.usedCount += 1;
+      await qrRecord.save();
     } else {
       return res.status(400).json({ error: 'Either QR Code or PIN is required' });
     }
@@ -121,6 +185,20 @@ exports.markAttendance = async (req, res) => {
     });
 
     await attendanceRecord.save();
+
+    // Send non-blocking confirmation email to student's real email
+    if (req.user && req.user.email) {
+      Class.findById(classId)
+        .then(cls => sendAttendanceConfirmationEmail({
+          to: req.user.email,
+          name: req.user.name,
+          subjectName: cls ? cls.subject : 'Class',
+          className: cls ? cls.name : '',
+          markedBy: attendanceRecord.markedBy,
+          markedTime: attendanceRecord.markedTime
+        }))
+        .catch(err => console.error('Attendance email failed:', err.message));
+    }
 
     res.json({ success: true, message: 'Attendance marked successfully!' });
   } catch (error) {
