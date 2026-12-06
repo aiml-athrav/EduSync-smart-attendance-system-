@@ -18,6 +18,14 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ limit: '10mb', extended: true }));
 app.use(express.static('public'));
 
+// Root redirect & cloud health check
+app.get('/', (req, res) => {
+  res.redirect('/login.html');
+});
+app.get('/health', (req, res) => {
+  res.json({ status: 'ok' });
+});
+
 // API Routes
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/student', require('./routes/students'));

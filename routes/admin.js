@@ -12,6 +12,8 @@ const csv = require('csv-parser');
 const stream = require('stream');
 const AccountRequest = require('../models/AccountRequest');
 const { sendWelcomeEmail, sendEmail, isEmailConfigured } = require('../services/emailService');
+const { buildDepartmentQuery } = require('../utils/departmentUtils');
+const { emitAttendanceUpdate } = require('../services/realtimeBus');
 
 const upload = multer({ storage: multer.memoryStorage() });
 
@@ -24,7 +26,50 @@ router.get('/dashboard', verifyToken, checkRole('admin'), async (req, res) => {
     // Average attendance statistic
     const attendanceCount = await Attendance.countDocuments();
     const presentCount = await Attendance.countDocuments({ status: { $in: ['present', 'late'] } });
-    const avgAttendance = attendanceCount > 0 ? Math.round((presentCount / attendanceCount) * 100) : 94;
+    const avgAttendance = attendanceCount > 0 ? Math.round((presentCount / attendanceCount) * 100) : 0;
+
+    // Today's live attendance feed
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const todayRecords = await Attendance.find({ markedTime: { $gte: startOfToday } })
+      .populate('studentId', 'name rollNo department email')
+      .populate('classId', 'name subject department')
+      .sort({ markedTime: -1 })
+      .limit(30);
+
+    const todayAttendanceFeed = todayRecords
+      .filter(r => r.studentId)
+      .map(r => ({
+        _id: r._id,
+        studentName: r.studentId.name,
+        rollNo: r.studentId.rollNo || 'N/A',
+        department: r.studentId.department || (r.classId ? r.classId.department : ''),
+        subject: r.classId ? r.classId.subject : 'Class',
+        className: r.classId ? r.classId.name : '',
+        status: r.status,
+        markedBy: r.markedBy || 'qr',
+        markedTime: r.markedTime
+      }));
+
+    // Real 7-day attendance trends (Mon-Sun)
+    const sevenDaysAgo = new Date();
+    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
+    sevenDaysAgo.setHours(0, 0, 0, 0);
+    const weekRecords = await Attendance.find({ markedTime: { $gte: sevenDaysAgo } }).select('markedTime status');
+    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const dayBuckets = {};
+    dayNames.forEach(d => { dayBuckets[d] = { total: 0, present: 0 }; });
+    weekRecords.forEach(r => {
+      const dName = dayNames[new Date(r.markedTime).getDay()];
+      dayBuckets[dName].total += 1;
+      if (r.status === 'present' || r.status === 'late') dayBuckets[dName].present += 1;
+    });
+    const weeklyTrends = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => ({
+      day,
+      total: dayBuckets[day].total,
+      present: dayBuckets[day].present,
+      percentage: dayBuckets[day].total > 0 ? Math.round((dayBuckets[day].present / dayBuckets[day].total) * 100) : 0
+    }));
 
     // Fetch pending complaints count addressed to admin
     const Complaint = require('../models/Complaint');
@@ -35,11 +80,11 @@ router.get('/dashboard', verifyToken, checkRole('admin'), async (req, res) => {
       totalTeachers,
       classesToday,
       avgAttendance,
-      pendingComplaintsCount,
-      lowAttendanceAlerts: [
-        { name: 'James Bennett', rollNo: 'PHY-003', attendance: '64%' },
-        { name: 'Sarah Chen', rollNo: 'CS-022', attendance: '72%' }
-      ]
+      todayPresentCount: todayAttendanceFeed.filter(r => r.status === 'present' || r.status === 'late').length,
+      todayTotalCount: todayAttendanceFeed.length,
+      todayAttendanceFeed,
+      weeklyTrends,
+      pendingComplaintsCount
     });
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -306,7 +351,7 @@ router.post('/account-requests/:id/reject', verifyToken, checkRole('admin'), asy
 
 router.put('/settings', verifyToken, checkRole('admin'), async (req, res) => {
   try {
-    const { qrExpirySeconds, attendanceThreshold, wifiSSID, geoRequired, allowedIPRange } = req.body;
+    const { qrExpirySeconds, attendanceThreshold, wifiSSID, geoRequired, allowedIPRange, ipRestrictionRequired } = req.body;
     let config = await CollegeConfig.findOne();
     if (!config) {
       config = new CollegeConfig({
@@ -320,6 +365,7 @@ router.put('/settings', verifyToken, checkRole('admin'), async (req, res) => {
     if (wifiSSID !== undefined) config.wifiSSID = wifiSSID;
     if (geoRequired !== undefined) config.geoLocationRequired = geoRequired;
     if (allowedIPRange !== undefined) config.allowedIPRange = allowedIPRange;
+    if (ipRestrictionRequired !== undefined) config.ipRestrictionRequired = Boolean(ipRestrictionRequired);
 
     await config.save();
     res.json({ updatedConfig: config });
@@ -683,6 +729,66 @@ router.delete('/delete-user/:userId', verifyToken, checkRole('admin'), async (re
 
     await User.findByIdAndDelete(userId);
     res.json({ message: `${user.role.charAt(0).toUpperCase() + user.role.slice(1)} deleted successfully` });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Reset attendance for a specific student (today or all)
+router.delete('/reset-attendance/:studentId', verifyToken, checkRole('admin'), async (req, res) => {
+  try {
+    const { studentId } = req.params;
+    const scope = req.query.scope || 'all';
+    const student = await User.findById(studentId).select('name department rollNo');
+    if (!student) {
+      return res.status(404).json({ error: 'Student not found' });
+    }
+
+    const query = { studentId };
+    if (scope === 'today') {
+      const startOfToday = new Date();
+      startOfToday.setHours(0, 0, 0, 0);
+      query.markedTime = { $gte: startOfToday };
+    }
+
+    const result = await Attendance.deleteMany(query);
+    emitAttendanceUpdate({
+      type: 'attendance_reset',
+      studentId: String(studentId),
+      studentName: student.name,
+      department: student.department
+    });
+
+    res.json({
+      message: `Reset ${result.deletedCount} attendance record(s) for ${student.name}.`,
+      deletedCount: result.deletedCount
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Reset attendance for all students in a department (supports aliases like AIML / Artificial Intelligence)
+router.delete('/reset-department-attendance', verifyToken, checkRole('admin'), async (req, res) => {
+  try {
+    const dept = (req.query.department || req.body?.department || '').trim();
+    if (!dept || dept === 'All') {
+      return res.status(400).json({ error: 'Specific department is required' });
+    }
+
+    const students = await User.find({ role: 'student', ...buildDepartmentQuery(dept) }).select('_id');
+    const studentIds = students.map(s => s._id);
+    const result = await Attendance.deleteMany({ studentId: { $in: studentIds } });
+
+    emitAttendanceUpdate({
+      type: 'attendance_reset',
+      department: dept
+    });
+
+    res.json({
+      message: `Reset ${result.deletedCount} attendance record(s) across ${students.length} student(s) in ${dept}.`,
+      deletedCount: result.deletedCount
+    });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }

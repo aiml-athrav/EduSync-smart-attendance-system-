@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const QRCodeLib = require('qrcode');
 const { sendAttendanceConfirmationEmail } = require('../services/emailService');
 const { buildDepartmentQuery } = require('../utils/departmentUtils');
+const { emitAttendanceUpdate } = require('../services/realtimeBus');
 
 exports.generateQR = async (req, res) => {
   try {
@@ -56,13 +57,18 @@ exports.generateQR = async (req, res) => {
         ? Math.round(reqRadius)
         : (config && config.location && config.location.radius ? config.location.radius : 100);
 
+    // Determine QR attendance mode ('present' = On Time, 'late' = Late QR)
+    const rawStatus = String(req.body.attendanceStatus || '').trim().toLowerCase();
+    const attendanceStatus = rawStatus === 'late' ? 'late' : 'present';
+
     // Save QR to DB
     const qrRecordData = {
       classId,
       code,
       pin,
       expiresAt,
-      status: 'active'
+      status: 'active',
+      attendanceStatus
     };
 
     if (hasLiveLocation) {
@@ -92,9 +98,11 @@ exports.generateQR = async (req, res) => {
     const expiresIn = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
 
     res.json({
+      qrId: qrRecord._id,
       qrCode: qrCodeUrl,
       code,
       pin,
+      attendanceStatus: qrRecord.attendanceStatus,
       durationSeconds: expirySeconds,
       expiresAt: expiresAt.getTime(),
       expiresIn: expiresIn,
@@ -111,6 +119,7 @@ exports.markAttendance = async (req, res) => {
     const studentId = req.user._id;
 
     let classId;
+    let resolvedStatus = 'present';
 
     if (qrCode) {
       // Validate QR code
@@ -128,6 +137,7 @@ exports.markAttendance = async (req, res) => {
       }
 
       classId = qrRecord.classId;
+      resolvedStatus = qrRecord.attendanceStatus === 'late' ? 'late' : 'present';
       qrRecord.usedCount += 1;
       await qrRecord.save();
     } else if (pin) {
@@ -147,6 +157,7 @@ exports.markAttendance = async (req, res) => {
       }
 
       classId = qrRecord.classId;
+      resolvedStatus = qrRecord.attendanceStatus === 'late' ? 'late' : 'present';
       qrRecord.usedCount += 1;
       await qrRecord.save();
     } else {
@@ -172,7 +183,7 @@ exports.markAttendance = async (req, res) => {
       studentId,
       classId,
       date: new Date(),
-      status: 'present',
+      status: resolvedStatus,
       markedBy: qrCode ? 'qr' : 'pin',
       ipAddress: req.ip || '127.0.0.1',
       location: {
@@ -186,21 +197,42 @@ exports.markAttendance = async (req, res) => {
 
     await attendanceRecord.save();
 
+    const classObj = await Class.findById(classId);
+
+    // Broadcast live update to Teacher, Student, and Admin portals
+    emitAttendanceUpdate({
+      studentId: String(studentId),
+      studentName: req.user ? req.user.name : 'Student',
+      rollNo: req.user ? req.user.rollNo : '',
+      department: req.user ? req.user.department : (classObj ? classObj.department : ''),
+      classId: String(classId),
+      teacherId: classObj && classObj.teacherId ? String(classObj.teacherId) : '',
+      subject: classObj ? classObj.subject : 'Class',
+      className: classObj ? classObj.name : '',
+      status: attendanceRecord.status,
+      markedBy: attendanceRecord.markedBy,
+      markedTime: attendanceRecord.markedTime
+    });
+
     // Send non-blocking confirmation email to student's real email
     if (req.user && req.user.email) {
-      Class.findById(classId)
-        .then(cls => sendAttendanceConfirmationEmail({
-          to: req.user.email,
-          name: req.user.name,
-          subjectName: cls ? cls.subject : 'Class',
-          className: cls ? cls.name : '',
-          markedBy: attendanceRecord.markedBy,
-          markedTime: attendanceRecord.markedTime
-        }))
-        .catch(err => console.error('Attendance email failed:', err.message));
+      sendAttendanceConfirmationEmail({
+        to: req.user.email,
+        name: req.user.name,
+        subjectName: classObj ? classObj.subject : 'Class',
+        className: classObj ? classObj.name : '',
+        markedBy: attendanceRecord.markedBy,
+        markedTime: attendanceRecord.markedTime
+      }).catch(err => console.error('Attendance email failed:', err.message));
     }
 
-    res.json({ success: true, message: 'Attendance marked successfully!' });
+    res.json({
+      success: true,
+      status: attendanceRecord.status,
+      message: attendanceRecord.status === 'late'
+        ? 'Attendance marked as LATE!'
+        : 'Attendance marked successfully!'
+    });
   } catch (error) {
     res.status(500).json({ error: 'Failed to mark attendance: ' + error.message });
   }

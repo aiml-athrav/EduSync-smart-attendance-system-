@@ -7,6 +7,7 @@ const Attendance = require('../models/Attendance');
 const User = require('../models/User');
 const attendanceController = require('../controllers/attendanceController');
 const { getDepartmentRegexes, buildDepartmentQuery, departmentsMatch } = require('../utils/departmentUtils');
+const { emitAttendanceUpdate } = require('../services/realtimeBus');
 
 router.get('/dashboard', verifyToken, checkRole('teacher'), async (req, res) => {
   try {
@@ -32,7 +33,10 @@ router.get('/dashboard', verifyToken, checkRole('teacher'), async (req, res) => 
     const todayAttendance = await Attendance.find({
       classId: { $in: classIds },
       markedTime: { $gte: today }
-    }).populate('studentId', 'name rollNo');
+    })
+      .populate('studentId', 'name rollNo department')
+      .populate('classId', 'name subject department')
+      .sort({ markedTime: -1 });
 
     // Fetch pending complaints count received by this teacher
     const Complaint = require('../models/Complaint');
@@ -41,6 +45,20 @@ router.get('/dashboard', verifyToken, checkRole('teacher'), async (req, res) => 
       receiver: req.user._id,
       status: 'Pending'
     });
+
+    const mappedTodayAttendance = todayAttendance
+      .filter(a => a.studentId)
+      .map(a => ({
+        studentId: a.studentId._id,
+        rollNo: a.studentId.rollNo,
+        name: a.studentId.name,
+        department: a.studentId.department,
+        subject: a.classId ? a.classId.subject : 'Class',
+        className: a.classId ? a.classId.name : '',
+        markedBy: a.markedBy || 'qr',
+        time: a.markedTime,
+        status: a.status
+      }));
 
     res.json({
       activeClasses: classes.map(cls => ({
@@ -54,16 +72,17 @@ router.get('/dashboard', verifyToken, checkRole('teacher'), async (req, res) => 
         totalStudents: departmentStudents.filter(s => departmentsMatch(s.department, cls.department)).length
       })),
       departmentStudents,
-      todayAttendance: todayAttendance
-        .filter(a => a.studentId)
-        .map(a => ({
-          rollNo: a.studentId.rollNo,
-          name: a.studentId.name,
-          time: a.markedTime,
-          status: a.status
-        })),
+      todayAttendance: mappedTodayAttendance,
+      todaySummary: {
+        totalMarked: mappedTodayAttendance.length,
+        presentCount: mappedTodayAttendance.filter(a => a.status === 'present').length,
+        lateCount: mappedTodayAttendance.filter(a => a.status === 'late').length,
+        absentCount: mappedTodayAttendance.filter(a => a.status === 'absent').length
+      },
       statistics: {
-        avgAttendance: 93
+        avgAttendance: mappedTodayAttendance.length > 0
+          ? Math.round((mappedTodayAttendance.filter(a => a.status === 'present' || a.status === 'late').length / mappedTodayAttendance.length) * 100)
+          : 0
       },
       pendingComplaintsCount
     });
@@ -207,13 +226,47 @@ router.get('/active-qr', verifyToken, checkRole('teacher'), async (req, res) => 
 
     res.json({
       activeQR: {
+        qrId: activeQR._id,
         classId: activeQR.classId,
         qrCode: qrCodeUrl,
         pin: activeQR.pin,
+        attendanceStatus: activeQR.attendanceStatus || 'present',
         expiresAt: activeQR.expiresAt.getTime(),
         remainingSeconds,
         location: activeQR.geoRequired ? activeQR.location : null
       }
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Toggle an active QR between 'present' (On Time) and 'late' (Late QR)
+router.patch('/qr-mode/:qrId', verifyToken, checkRole('teacher'), async (req, res) => {
+  try {
+    const QRCodeModel = require('../models/QRCode');
+    const { attendanceStatus } = req.body;
+    if (!['present', 'late'].includes(attendanceStatus)) {
+      return res.status(400).json({ error: 'Invalid attendanceStatus. Use "present" or "late".' });
+    }
+
+    const qrRecord = await QRCodeModel.findById(req.params.qrId);
+    if (!qrRecord || qrRecord.status === 'expired' || new Date() > qrRecord.expiresAt) {
+      return res.status(404).json({ error: 'Active QR session not found' });
+    }
+
+    const classInfo = await Class.findById(qrRecord.classId);
+    if (!classInfo || classInfo.teacherId.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ error: 'Unauthorized to update this QR session' });
+    }
+
+    qrRecord.attendanceStatus = attendanceStatus;
+    await qrRecord.save();
+
+    res.json({
+      message: attendanceStatus === 'late' ? 'QR switched to LATE mode' : 'QR switched to ON TIME mode',
+      qrId: qrRecord._id,
+      attendanceStatus: qrRecord.attendanceStatus
     });
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -260,8 +313,26 @@ router.post('/mark-attendance-manual', verifyToken, checkRole('teacher'), async 
         status,
         markedBy: 'manual'
       });
-      await attendance.save();
+    await attendance.save();
     }
+
+    const [studentObj, classObj] = await Promise.all([
+      User.findById(studentId).select('name rollNo department'),
+      Class.findById(classId).select('name subject department teacherId')
+    ]);
+    emitAttendanceUpdate({
+      studentId: String(studentId),
+      studentName: studentObj ? studentObj.name : 'Student',
+      rollNo: studentObj ? studentObj.rollNo : '',
+      department: studentObj ? studentObj.department : (classObj ? classObj.department : ''),
+      classId: String(classId),
+      teacherId: classObj && classObj.teacherId ? String(classObj.teacherId) : '',
+      subject: classObj ? classObj.subject : 'Class',
+      className: classObj ? classObj.name : '',
+      status: attendance.status,
+      markedBy: 'manual',
+      markedTime: attendance.markedTime
+    });
 
     res.json({ message: 'Attendance updated successfully', attendance });
   } catch (error) {

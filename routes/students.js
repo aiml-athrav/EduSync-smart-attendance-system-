@@ -134,6 +134,7 @@ router.get('/active-qrs', verifyToken, checkRole('student'), async (req, res) =>
           classId: qr.classId,
           expiresAt: qr.expiresAt,
           generatedAt: qr.generatedAt,
+          attendanceStatus: qr.attendanceStatus || 'present',
           hasTeacherLocation: Boolean(qr.geoRequired && qr.location),
           alreadyMarked: markedClassIds.has(qr.classId._id.toString()),
           previewImage

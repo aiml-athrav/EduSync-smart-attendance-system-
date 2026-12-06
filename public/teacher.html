@@ -389,6 +389,22 @@
                                     <option value="500">500 meters (Campus Block)</option>
                                 </select>
                             </div>
+                            <div>
+                                <label class="text-label-md font-semibold text-on-surface-variant mb-1 block">Attendance Scan Mode</label>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <button type="button" id="btn-mode-ontime" onclick="setQRMode('present')"
+                                        class="py-2.5 px-3 rounded-lg text-xs font-bold border-2 border-secondary bg-secondary-container text-on-secondary-container transition-all flex items-center justify-center gap-1.5">
+                                        <span class="material-symbols-outlined text-[16px]">check_circle</span>
+                                        On Time (Present)
+                                    </button>
+                                    <button type="button" id="btn-mode-late" onclick="setQRMode('late')"
+                                        class="py-2.5 px-3 rounded-lg text-xs font-bold border border-outline-variant bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-all flex items-center justify-center gap-1.5">
+                                        <span class="material-symbols-outlined text-[16px]">schedule</span>
+                                        Late QR (Late)
+                                    </button>
+                                </div>
+                                <p class="text-[10px] text-on-surface-variant mt-1">Can also switch live while QR is active</p>
+                            </div>
                             <button id="generate-qr-btn"
                                 class="w-full bg-primary text-on-primary py-3 rounded-lg text-button-text font-bold shadow-md hover:bg-surface-tint active:scale-95 transition-all flex items-center justify-center gap-2">
                                 <span class="material-symbols-outlined" data-icon="play_circle">play_circle</span>
@@ -409,6 +425,7 @@
                                     <span class="text-label-md">QR Expiry Timer: <span id="timer">--:--</span></span>
                                 </div>
                                 <span id="teacher-session-pin-badge" class="hidden px-2.5 py-0.5 rounded-full bg-primary-container text-on-primary-container text-xs font-mono font-bold tracking-wider">PIN: ----</span>
+                                <span id="teacher-qr-mode-badge" class="hidden px-2.5 py-0.5 rounded-full text-xs font-bold">ON TIME</span>
                             </div>
                             <p id="teacher-location-status" class="text-[11px] text-on-surface-variant text-center mb-4">
                                 📍 Teacher live location will be locked when QR starts
@@ -433,6 +450,41 @@
                                 </div>
                             </div>
                         </div>
+                    </div>
+                </section>
+
+                <!-- Today's Live Attendance Block -->
+                <section class="bg-surface-container-lowest border border-outline-variant rounded-xl shadow-sm p-lg">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-3 border-b border-outline-variant">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-secondary animate-ping"></span>
+                            <div>
+                                <h3 class="text-headline-sm font-bold text-primary">Today's Live Attendance</h3>
+                                <p class="text-label-md text-on-surface-variant">Updates automatically as students mark attendance</p>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 text-xs font-bold">
+                            <span class="px-2.5 py-1 rounded-full bg-secondary-container text-on-secondary-container">Present: <span id="teacher-live-present-count">0</span></span>
+                            <span class="px-2.5 py-1 rounded-full bg-tertiary-fixed text-on-tertiary-fixed">Late: <span id="teacher-live-late-count">0</span></span>
+                            <span class="px-2.5 py-1 rounded-full bg-error-container text-error">Absent: <span id="teacher-live-absent-count">0</span></span>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto max-h-72 custom-scrollbar">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-surface-container-low border-b border-outline-variant">
+                                    <th class="px-md py-3 text-label-md font-bold text-on-surface-variant uppercase">Roll No</th>
+                                    <th class="px-md py-3 text-label-md font-bold text-on-surface-variant uppercase">Student</th>
+                                    <th class="px-md py-3 text-label-md font-bold text-on-surface-variant uppercase">Subject</th>
+                                    <th class="px-md py-3 text-label-md font-bold text-on-surface-variant uppercase">Time</th>
+                                    <th class="px-md py-3 text-label-md font-bold text-on-surface-variant uppercase">Method</th>
+                                    <th class="px-md py-3 text-label-md font-bold text-on-surface-variant uppercase">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="teacher-today-attendance-body" class="divide-y divide-outline-variant">
+                                <tr><td colspan="6" class="px-md py-6 text-center text-xs text-on-surface-variant italic">No attendance marked today yet.</td></tr>
+                            </tbody>
+                        </table>
                     </div>
                 </section>
 
@@ -965,6 +1017,8 @@
 
         let qrTimerInterval;
         let qrSecondsLeft = 0;
+        let selectedQRMode = 'present';
+        let currentActiveQRId = null;
         let activeClassesList = [];
         let selectedClassIdForToday = '';
         let selectedCalendarDateStr = new Date().toISOString().split('T')[0];
@@ -1111,8 +1165,10 @@
 
             qrTimerInterval = setInterval(() => {
                 qrSecondsLeft--;
-                if (qrSecondsLeft <= 0) {
+                    if (qrSecondsLeft <= 0) {
                     clearInterval(qrTimerInterval);
+                    qrTimerInterval = null;
+                    currentActiveQRId = null;
                     timerElement.textContent = "Expired";
                     setQRStatusBadge(false);
                     document.getElementById('qr-image').classList.add('opacity-20', 'grayscale');
@@ -1502,6 +1558,41 @@
                 });
             };
 
+            window.renderTeacherTodayAttendance = function(records = [], summary = null) {
+                const presentEl = document.getElementById('teacher-live-present-count');
+                const lateEl = document.getElementById('teacher-live-late-count');
+                const absentEl = document.getElementById('teacher-live-absent-count');
+                if (presentEl) presentEl.textContent = summary ? summary.presentCount : records.filter(r => r.status === 'present').length;
+                if (lateEl) lateEl.textContent = summary ? summary.lateCount : records.filter(r => r.status === 'late').length;
+                if (absentEl) absentEl.textContent = summary ? summary.absentCount : records.filter(r => r.status === 'absent').length;
+
+                const tbody = document.getElementById('teacher-today-attendance-body');
+                if (!tbody) return;
+                tbody.innerHTML = '';
+                if (!records || records.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="6" class="px-md py-6 text-center text-xs text-on-surface-variant italic">No attendance marked today yet.</td></tr>`;
+                    return;
+                }
+                records.forEach(r => {
+                    const timeStr = r.time ? new Date(r.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '--:--';
+                    const statusBadge = r.status === 'present'
+                        ? '<span class="px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container text-[11px] font-bold">PRESENT</span>'
+                        : (r.status === 'late'
+                            ? '<span class="px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed text-[11px] font-bold">LATE</span>'
+                            : '<span class="px-2 py-0.5 rounded-full bg-error-container text-error text-[11px] font-bold">ABSENT</span>');
+                    tbody.innerHTML += `
+                        <tr class="hover:bg-surface-container-low transition-colors">
+                            <td class="px-md py-3 text-xs font-bold text-primary">${r.rollNo || 'N/A'}</td>
+                            <td class="px-md py-3 text-body-md font-semibold">${r.name}</td>
+                            <td class="px-md py-3 text-xs text-on-surface-variant">${r.subject || 'Class'}</td>
+                            <td class="px-md py-3 text-xs text-on-surface-variant">${timeStr}</td>
+                            <td class="px-md py-3 text-xs uppercase font-semibold text-on-surface-variant">${r.markedBy || 'qr'}</td>
+                            <td class="px-md py-3">${statusBadge}</td>
+                        </tr>
+                    `;
+                });
+            };
+
             // Load Teacher Dashboard
             async function loadTeacherDashboard() {
                 try {
@@ -1530,16 +1621,25 @@
 
                     // Populate Class Select
                     const select = document.getElementById('qr-class-select');
+                    const prevSelectedClass = select.value;
                     select.innerHTML = '';
                     if (data.activeClasses && data.activeClasses.length > 0) {
                         activeClassesList = data.activeClasses;
                         data.activeClasses.forEach(cls => {
                             select.innerHTML += `<option value="${cls.id}">${cls.name} - ${cls.subject} (${cls.department})</option>`;
                         });
-                        restoreActiveQR();
+                        if (prevSelectedClass && data.activeClasses.some(c => c.id === prevSelectedClass)) {
+                            select.value = prevSelectedClass;
+                        }
+                        if (!qrTimerInterval) {
+                            restoreActiveQR();
+                        }
                     } else {
                         select.innerHTML = `<option value="">No classes assigned to your account</option>`;
                     }
+
+                    // Populate Today's Live Attendance Block
+                    renderTeacherTodayAttendance(data.todayAttendance || [], data.todaySummary);
 
                     // Populate Timetable
                     if (data.activeClasses) {
@@ -2117,12 +2217,61 @@
                 }
             }
 
+            function updateQRModeUI(mode) {
+                selectedQRMode = mode === 'late' ? 'late' : 'present';
+                const onTimeBtn = document.getElementById('btn-mode-ontime');
+                const lateBtn = document.getElementById('btn-mode-late');
+                const modeBadge = document.getElementById('teacher-qr-mode-badge');
+
+                if (onTimeBtn && lateBtn) {
+                    if (selectedQRMode === 'present') {
+                        onTimeBtn.className = 'py-2.5 px-3 rounded-lg text-xs font-bold border-2 border-secondary bg-secondary-container text-on-secondary-container transition-all flex items-center justify-center gap-1.5';
+                        lateBtn.className = 'py-2.5 px-3 rounded-lg text-xs font-bold border border-outline-variant bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-all flex items-center justify-center gap-1.5';
+                    } else {
+                        onTimeBtn.className = 'py-2.5 px-3 rounded-lg text-xs font-bold border border-outline-variant bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-all flex items-center justify-center gap-1.5';
+                        lateBtn.className = 'py-2.5 px-3 rounded-lg text-xs font-bold border-2 border-tertiary bg-tertiary-fixed text-on-tertiary-fixed transition-all flex items-center justify-center gap-1.5';
+                    }
+                }
+
+                if (modeBadge && currentActiveQRId) {
+                    modeBadge.classList.remove('hidden');
+                    if (selectedQRMode === 'late') {
+                        modeBadge.textContent = 'MODE: LATE QR';
+                        modeBadge.className = 'px-2.5 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed text-xs font-bold';
+                    } else {
+                        modeBadge.textContent = 'MODE: ON TIME';
+                        modeBadge.className = 'px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container text-xs font-bold';
+                    }
+                }
+            }
+
+            window.setQRMode = async function(mode) {
+                const targetMode = mode === 'late' ? 'late' : 'present';
+                updateQRModeUI(targetMode);
+
+                // If a QR session is currently active, switch its mode live on the backend too!
+                if (currentActiveQRId && qrTimerInterval) {
+                    try {
+                        const res = await apiFetch(`/teacher/qr-mode/${currentActiveQRId}`, {
+                            method: 'PATCH',
+                            body: JSON.stringify({ attendanceStatus: targetMode })
+                        });
+                        const data = await res.json();
+                        if (!res.ok) throw new Error(data.error || 'Could not switch QR mode');
+                    } catch (err) {
+                        console.error(err);
+                        alert(err.message);
+                    }
+                }
+            };
+
             async function restoreActiveQR() {
                 try {
                     const res = await apiFetch('/teacher/active-qr');
                     if (!res.ok) return;
                     const data = await res.json();
                     if (data.activeQR && data.activeQR.remainingSeconds > 0) {
+                        currentActiveQRId = data.activeQR.qrId || null;
                         const select = document.getElementById('qr-class-select');
                         if (select && data.activeQR.classId) {
                             select.value = data.activeQR.classId;
@@ -2131,6 +2280,7 @@
                         img.src = data.activeQR.qrCode;
                         img.classList.remove('opacity-20', 'grayscale');
                         updateTeacherLocationStatus(data.activeQR.location);
+                        updateQRModeUI(data.activeQR.attendanceStatus || 'present');
                         const pinBadge = document.getElementById('teacher-session-pin-badge');
                         if (pinBadge && data.activeQR.pin) {
                             pinBadge.textContent = `PIN: ${data.activeQR.pin}`;
@@ -2182,7 +2332,7 @@
 
                 try {
                     const geo = await getTeacherLiveLocation();
-                    const payload = { classId, durationSeconds, radius };
+                    const payload = { classId, durationSeconds, radius, attendanceStatus: selectedQRMode };
                     if (geo.latitude !== undefined && geo.longitude !== undefined) {
                         payload.latitude = geo.latitude;
                         payload.longitude = geo.longitude;
@@ -2196,10 +2346,12 @@
                     const data = await response.json();
                     if (!response.ok) throw new Error(data.error);
 
+                    currentActiveQRId = data.qrId || null;
                     const img = document.getElementById('qr-image');
                     img.src = data.qrCode;
                     img.classList.remove('opacity-20', 'grayscale');
                     updateTeacherLocationStatus(data.location, geo.warning);
+                    updateQRModeUI(data.attendanceStatus || selectedQRMode);
                     const pinBadge = document.getElementById('teacher-session-pin-badge');
                     if (pinBadge && data.pin) {
                         pinBadge.textContent = `PIN: ${data.pin}`;
@@ -2586,6 +2738,11 @@
             }
             // Poll for new notices every 10 seconds
             setInterval(checkNewNotices, 10000);
+
+            // Real-time SSE listener: update Today's Live Attendance & Department Stats immediately
+            subscribeAttendanceStream(() => {
+                loadTeacherDashboard();
+            });
 
     </script>
 </body>

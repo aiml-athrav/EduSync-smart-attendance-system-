@@ -8,6 +8,7 @@ const QRCodeSchema = new mongoose.Schema({
   expiresAt: { type: Date, required: true },
   usedCount: { type: Number, default: 0 },
   status: { type: String, enum: ['active', 'expired', 'used'], default: 'active' },
+  attendanceStatus: { type: String, enum: ['present', 'late'], default: 'present' },
   location: {
     latitude: { type: Number },
     longitude: { type: Number },

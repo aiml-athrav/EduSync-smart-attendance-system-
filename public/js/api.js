@@ -115,3 +115,28 @@ async function apiFetch(endpoint, options = {}) {
         throw error;
     }
 }
+
+/**
+ * Subscribes to real-time attendance updates via Server-Sent Events (SSE).
+ * Automatically reconnects on transient network drops.
+ * @param {Function} onAttendanceUpdate - Callback receiving parsed attendance payload.
+ * @returns {EventSource|null}
+ */
+function subscribeAttendanceStream(onAttendanceUpdate) {
+    const token = getToken();
+    if (!token || typeof EventSource === 'undefined') return null;
+
+    const url = `${API_BASE_URL}/attendance/stream?token=${encodeURIComponent(token)}`;
+    const es = new EventSource(url);
+    es.addEventListener('attendance', (event) => {
+        try {
+            const payload = JSON.parse(event.data);
+            if (typeof onAttendanceUpdate === 'function') {
+                onAttendanceUpdate(payload);
+            }
+        } catch (err) {
+            console.error('Failed to parse SSE attendance payload:', err);
+        }
+    });
+    return es;
+}

@@ -29,7 +29,7 @@ const ipInSubnet = (ip, subnet) => {
 const validateIP = async (req, res, next) => {
   try {
     const config = await CollegeConfig.findOne();
-    if (!config || !config.allowedIPRange) {
+    if (!config || !config.ipRestrictionRequired || !config.allowedIPRange) {
       return next();
     }
 
